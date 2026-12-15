@@ -344,6 +344,7 @@ details[open] > summary::after { content: '−'; }
   .ptitle h1 { grid-column: 2; grid-row: 1; }
   .ptitle .fav { grid-column: 3; grid-row: 1; }
   .ptitle .sum { grid-column: 1 / -1; grid-row: 2; margin: 0; }
+  .ptitle .art-meta { grid-column: 1 / -1; grid-row: 3; margin: 0; }
 }
 
 /* 체크박스 선택 칸 (FC PC방·TOP CLASS) — 누르기 쉬운 크기 */

@@ -229,13 +229,20 @@
   // 지금 적용하는 연도(급여·시급·실업급여). 시행 뒤 이 한 줄과 화면 문구를 바꾼다. 연말정산(yearEnd)은 귀속 연도라 Y2026 고정.
   const CUR = Y2026;
   const floor10 = (v) => Math.floor(Math.round(v) / 10) * 10; // 소수 오차 정리 후 10원 미만 절사
+  // 2026년 귀속 소득세·연말정산 기준선 — 엔진과 금액별 페이지 해설(pages-amounts.js)이 같이 쓴다. 바뀌면 여기만 고친다.
+  const TAXRULE = {
+    brackets: [[14e6, 0.06, 0], [50e6, 0.15, 84e4], [88e6, 0.24, 624e4], [150e6, 0.35, 1536e4], [300e6, 0.38, 3706e4], [500e6, 0.40, 9406e4], [1e9, 0.42, 17406e4], [Infinity, 0.45, 38406e4]], // 소득세법 제55조 기본세율 [과세표준 상한, 세율, 그 구간 시작까지의 누적세액]
+    cardMinRatio: 0.25, cardLimCut: 7e7, cardBasicLim: [3e6, 2.5e6], // 신용카드 등 소득공제: 총급여 25% 초과분부터, 기본 한도 300만(7천만 이하)/250만 (조특법 제126조의2)
+    pensionCut: 55e6, pensionRates: [0.15, 0.12], pensionCap: 9e6,   // 연금계좌 세액공제율 15%(총급여 5,500만 이하)/12%, 연금저축+IRP 900만 한도 (소득세법 제59조의3)
+    rentMax: 8e7, rentCut: 55e6, rentRates: [0.17, 0.15], rentCap: 1e7, // 월세 세액공제: 총급여 8,000만 이하, 17%(5,500만 이하)/15%, 연 1,000만 한도 (조특법 제95조의2)
+  };
 
   /** 근로소득세(연) — 소득세법 기본세율·근로소득공제·근로소득세액공제·자녀세액공제·표준세액공제 13만 원. 간이세액표의 추정치 */
   function incomeTaxYear(totalPay, family, kids, pensionYear, insYear) {
     const g = totalPay;
     const ded = g <= 5e6 ? g * 0.7 : g <= 15e6 ? 3.5e6 + (g - 5e6) * 0.4 : g <= 45e6 ? 7.5e6 + (g - 15e6) * 0.15 : g <= 1e8 ? 12e6 + (g - 45e6) * 0.05 : Math.min(2e7, 14.75e6 + (g - 1e8) * 0.02);
     const base = Math.max(0, g - ded - 1.5e6 * Math.max(1, family) - pensionYear - insYear);
-    const B = [[14e6, 0.06, 0], [50e6, 0.15, 84e4], [88e6, 0.24, 624e4], [150e6, 0.35, 1536e4], [300e6, 0.38, 3706e4], [500e6, 0.40, 9406e4], [1e9, 0.42, 17406e4], [Infinity, 0.45, 38406e4]];
+    const B = TAXRULE.brackets;
     let prev = 0, calc = 0;
     for (const [up, r, acc] of B) { if (base <= up) { calc = acc + (base - prev) * r; break; } prev = up; }
     let credit = calc <= 13e5 ? calc * 0.55 : 715000 + (calc - 13e5) * 0.3;
@@ -423,7 +430,7 @@
   const YE = { kidAge: 9 }; // 2026년 자녀세액공제 대상 나이(2017년 이전 출생, 소득세법 제59조의2 부칙)
   function earnedDeduction(g) { return g <= 5e6 ? g * 0.7 : g <= 15e6 ? 3.5e6 + (g - 5e6) * 0.4 : g <= 45e6 ? 7.5e6 + (g - 15e6) * 0.15 : g <= 1e8 ? 12e6 + (g - 45e6) * 0.05 : Math.min(2e7, 14.75e6 + (g - 1e8) * 0.02); }
   function basicTax(base) {
-    const B = [[14e6, 0.06, 0], [50e6, 0.15, 84e4], [88e6, 0.24, 624e4], [150e6, 0.35, 1536e4], [300e6, 0.38, 3706e4], [500e6, 0.40, 9406e4], [1e9, 0.42, 17406e4], [Infinity, 0.45, 38406e4]];
+    const B = TAXRULE.brackets;
     let prev = 0; for (const [up, r, acc] of B) { if (base <= up) return acc + (base - prev) * r; prev = up; } return 0;
   }
   function earnedCredit(calc, g) {
@@ -435,9 +442,9 @@
    *  기본 한도 300만(7천만 이하)/250만, 자녀 1명 350/275만, 2명 이상 400/300만(2026 사용분부터). 추가 한도: 전통시장·대중교통(·문화) 300만/200만 */
   function cardDeduction(g, credit, debit, culture, market, transit, kids) {
     if (g > 7e7) { credit += culture; culture = 0; }
-    const min = g * 0.25, gross = credit * 0.15 + (debit + culture) * 0.3 + (market + transit) * 0.4;
+    const min = g * TAXRULE.cardMinRatio, gross = credit * 0.15 + (debit + culture) * 0.3 + (market + transit) * 0.4;
     const sub = min <= credit ? min * 0.15 : min <= credit + debit + culture ? credit * 0.15 + (min - credit) * 0.3 : credit * 0.15 + (debit + culture) * 0.3 + (min - credit - debit - culture) * 0.4;
-    const total = Math.max(0, gross - sub), lim = (g <= 7e7 ? [3e6, 3.5e6, 4e6] : [2.5e6, 2.75e6, 3e6])[Math.min(2, Math.max(0, kids))];
+    const total = Math.max(0, gross - sub), lim = (g <= TAXRULE.cardLimCut ? [TAXRULE.cardBasicLim[0], 3.5e6, 4e6] : [TAXRULE.cardBasicLim[1], 2.75e6, 3e6])[Math.min(2, Math.max(0, kids))];
     const basic = Math.min(total, lim), extra = Math.min(total - basic, (market + transit) * 0.4 + culture * 0.3, g <= 7e7 ? 3e6 : 2e6);
     return { used: credit + debit + culture + market + transit, min, total, basic, extra, ded: basic + extra, lim };
   }
@@ -451,10 +458,10 @@
     const other = Math.min(2.5e7, card.ded + house); // 소득공제 종합한도 2,500만 원(조특법 제132조의2)
     const kidN = o.kidsCredit, kid = kidN <= 0 ? 0 : kidN === 1 ? 25e4 : kidN === 2 ? 55e4 : 55e4 + (kidN - 2) * 40e4;
     const birth = [0, 30e4, 50e4, 70e4][o.birth] || 0, marry = o.marry ? 50e4 : 0;
-    const pRate = g <= 55e6 ? 0.15 : 0.12, pBase = Math.min(9e6, Math.min(6e6, o.pensionSave) + o.irp), pensionCr = pBase * pRate;
+    const pRate = g <= TAXRULE.pensionCut ? TAXRULE.pensionRates[0] : TAXRULE.pensionRates[1], pBase = Math.min(TAXRULE.pensionCap, Math.min(6e6, o.pensionSave) + o.irp), pensionCr = pBase * pRate;
     const th = g * 0.03, gen = Math.min(7e6, Math.max(0, o.medOther - th)), self = Math.max(0, o.medSelf - Math.max(0, th - o.medOther));
     const special = Math.min(1e6, o.insure) * 0.12 + (gen + self) * 0.15 + o.edu * 0.15 + (o.donate <= 1e7 ? o.donate * 0.15 : 15e5 + (o.donate - 1e7) * 0.3);
-    const rent = g <= 8e7 ? Math.min(1e7, o.rent) * (g <= 55e6 ? 0.17 : 0.15) : 0;
+    const rent = g <= TAXRULE.rentMax ? Math.min(TAXRULE.rentCap, o.rent) * (g <= TAXRULE.rentCut ? TAXRULE.rentRates[0] : TAXRULE.rentRates[1]) : 0;
     // useSpecial: 보험료 소득공제·특별세액공제·월세 공제를 받는 쪽 / 아니면 표준세액공제 13만 원 — 둘 중 세금이 적은 쪽. extras=false 는 기납부세액 추정용(기본 공제만)
     const run = (useSpecial, extras = true) => {
       const base = Math.max(0, earnInc - personal - pension - (useSpecial ? ins : 0) - (extras ? other : 0));
@@ -570,7 +577,7 @@
 
   /** 종합소득세 기본세율 산출세액 (소득세법 제55조) */
   function basicTax(base) {
-    const B = [[14e6, 0.06, 0], [50e6, 0.15, 84e4], [88e6, 0.24, 624e4], [150e6, 0.35, 1536e4], [300e6, 0.38, 3706e4], [500e6, 0.40, 9406e4], [1e9, 0.42, 17406e4], [Infinity, 0.45, 38406e4]];
+    const B = TAXRULE.brackets;
     let prev = 0; for (const [up, r, acc] of B) { if (base <= up) return acc + (base - prev) * r; prev = up; } return 0;
   }
   /** 3.3% 프리랜서 종합소득세 환급(추정) — 단순경비율 추계. 수입 4천만 원 초과분 경비율 = 1 − (1 − 단순경비율) × 1.4
@@ -717,7 +724,7 @@
   }
 
   const api = { winRate, loan, deposit, savings, prepayFee, severance, rentConvert, dsr, installment, military, MILITARY, dday, addDays, age, toPyeong, toM2, compound, evaluate, carLoan, carTax,
-    Y2026, Y2027, CUR, salary, incomeTaxYear, percent, vat, wage, wageMonth, wageCalendar, HOLIDAYS, HOLIDAY_YEARS, charCount, avgPrice, unemployment, refinance, carAcqTax, subscription, goal, bmi,
+    Y2026, Y2027, CUR, TAXRULE, earnedDeduction, salary, incomeTaxYear, percent, vat, wage, wageMonth, wageCalendar, HOLIDAYS, HOLIDAY_YEARS, charCount, avgPrice, unemployment, refinance, carAcqTax, subscription, goal, bmi,
     annualLeave, leaveGrant, addMonthsYmd, brokerage, BROKER, basicTax, freelanceTax, electricity, ELEC,
     PY, shapeArea, parsePts, solidVolume, CONC_LOSS, concrete, REBAR, rebar, BRICK, brick, slope, stairs, STAIR_RULE, earthwork, UNITS, convert,
     FC_COUPONS, fcFee, parseBP, parentalLeave, homeAcqTax, yearEnd, cardDeduction, korBP };
