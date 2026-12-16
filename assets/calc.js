@@ -211,6 +211,21 @@
     const edu = Math.floor(tax * 0.3 / 10) * 10;
     return { perCc, base, cut, tax, edu, total: tax + edu, half: (tax + edu) / 2 };
   }
+  /** 자동차세 연납 공제 (지방세법 제128조 ③·④, 시행령 제125조 ⑥ 이자율 5%) — 자동차세 본세 기준, 10원 미만 버림.
+   *  1월·3월: 연세액 × (납부기한 다음 날~12/31 일수) ÷ 365 × 5% · 6월: 2기분 × 5% · 9월: 2기분 × (10/1~12/31 92일) ÷ 184 × 5%.
+   *  연세액 10만 원 이하는 6월(1기분)에 1년 치가 한꺼번에 부과되며 2기분 공제가 들어간다(④). */
+  const CARTAX_PREPAY_RATE = 0.05;
+  function carTaxPrepay(tax, year) {
+    const dayN = (m, d) => Math.round((Date.UTC(year, 11, 31) - Date.UTC(year, m - 1, d)) / 864e5) + 1; // m/d ~ 12/31 (양끝 포함)
+    const half = tax / 2, r = CARTAX_PREPAY_RATE, f10 = (v) => Math.floor(v / 10) * 10;
+    const rows = [
+      { month: 1, period: '1월 16일~31일', days: dayN(2, 1), cut: f10(tax * dayN(2, 1) / 365 * r) },
+      { month: 3, period: '3월 16일~31일', days: dayN(4, 1), cut: f10(tax * dayN(4, 1) / 365 * r) },
+      { month: 6, period: '6월 16일~30일', days: null, cut: f10(half * r) },
+      { month: 9, period: '9월 16일~30일', days: dayN(10, 1), cut: f10(half * dayN(10, 1) / 184 * r) },
+    ].map((x) => ({ ...x, pay: tax - x.cut, pct: tax ? x.cut / tax : 0 }));
+    return { rate: r, rows, small: tax <= 100000 };
+  }
 
   // ───────────── 2026 기준값 (출처: 각 계산기 페이지 "계산 기준") ─────────────
   const Y2026 = {
@@ -723,7 +738,7 @@
     return (neg ? '−' : '') + out.join(' ');
   }
 
-  const api = { winRate, loan, deposit, savings, prepayFee, severance, rentConvert, dsr, installment, military, MILITARY, dday, addDays, age, toPyeong, toM2, compound, evaluate, carLoan, carTax,
+  const api = { winRate, loan, deposit, savings, prepayFee, severance, rentConvert, dsr, installment, military, MILITARY, dday, addDays, age, toPyeong, toM2, compound, evaluate, carLoan, carTax, carTaxPrepay, CARTAX_PREPAY_RATE,
     Y2026, Y2027, CUR, TAXRULE, earnedDeduction, salary, incomeTaxYear, percent, vat, wage, wageMonth, wageCalendar, HOLIDAYS, HOLIDAY_YEARS, charCount, avgPrice, unemployment, refinance, carAcqTax, subscription, goal, bmi,
     annualLeave, leaveGrant, addMonthsYmd, brokerage, BROKER, basicTax, freelanceTax, electricity, ELEC,
     PY, shapeArea, parsePts, solidVolume, CONC_LOSS, concrete, REBAR, rebar, BRICK, brick, slope, stairs, STAIR_RULE, earthwork, UNITS, convert,

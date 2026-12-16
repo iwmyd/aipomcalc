@@ -292,7 +292,10 @@
       $('out').innerHTML = kpi([['연 자동차세 (교육세 포함)', won(x.total), 'main'], ['자동차세', won(x.tax)], ['지방교육세 30%', won(x.edu)], ['6월·12월 각', won(x.half)], ['차령 경감', (x.cut * 100).toFixed(0) + '%'], ['cc당 세액', fuel === 'ev' ? '정액 10만 원' : x.perCc + '원']]);
       const years = Array.from({ length: 12 }, (_, i) => i + 1), all = years.map((y) => Calc.carTax(cc, y, fuel));
       Charts.bars($('chart'), { title: '차령별 연 자동차세 (교육세 포함)', cats: years.map((y) => y + '년차'), series: [{ label: '연 세액', color: S.p, values: all.map((a) => a.total) }] });
-      $('tables').innerHTML = table('차령별 세액', ['차령', '경감', '자동차세', '교육세', '합계'], all.map((a, i) => ({ cls: i + 1 === Math.min(age, 12) ? 'now' : '', cells: [years[i] + '년차' + (i === 11 ? ' 이상' : ''), (a.cut * 100).toFixed(0) + '%', won(a.tax), won(a.edu), won(a.total)] })));
+      const now = new Date(), py = now.getMonth() >= 9 ? now.getFullYear() + 1 : now.getFullYear(), p = Calc.carTaxPrepay(x.tax, py);
+      $('out').innerHTML += `<p class="note">${py}년 1월 연납(1월 16일~31일 납부) 시 자동차세 약 <b>${won(p.rows[0].cut)}</b> 공제 — 연세액의 ${(p.rows[0].pct * 100).toFixed(2)}%.${p.small ? ' 연세액 10만 원 이하라 6월에 1년 치가 한꺼번에 부과되고 하반기분 5% 공제가 자동으로 들어갑니다.' : ''}</p>`;
+      $('tables').innerHTML = table(`${py}년 연납 공제 (자동차세 본세 기준, 지방교육세 별도)`, ['납부 기간', '공제액', '공제 뒤 자동차세', '연세액 대비'], p.rows.map((r) => [r.period, won(r.cut), won(r.pay), (r.pct * 100).toFixed(2) + '%'])) +
+        table('차령별 세액', ['차령', '경감', '자동차세', '교육세', '합계'], all.map((a, i) => ({ cls: i + 1 === Math.min(age, 12) ? 'now' : '', cells: [years[i] + '년차' + (i === 11 ? ' 이상' : ''), (a.cut * 100).toFixed(0) + '%', won(a.tax), won(a.edu), won(a.total)] })));
     },
     severance() {
       const x = Calc.severance(num('wage3m'), num('days3m'), Math.round(num('serviceDays')), num('bonus'), num('leavePay'));
