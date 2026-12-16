@@ -378,10 +378,12 @@
       $('tables').innerHTML = table('차 종류별 비교 (같은 가격)', ['차 종류', '세율', '감면', '납부액'], [['승용', 'car'], ['승합·화물', 'van'], ['경차', 'light'], ['전기차', 'ev']].map(([l, k]) => { const y = Calc.carAcqTax(num('price'), k); return { cls: k === $('kind').value ? 'now' : '', cells: [l, y.rate * 100 + '%', won(y.cut), won(y.pay)] }; }));
     },
     salary() {
-      const x = Calc.salary(num('annual'), num('nontax'), Math.round(num('family')) || 1, Math.round(num('kids')));
-      $('out').innerHTML = kpi([['월 실수령액', won(x.net), 'main'], ['연 실수령액', won(x.netYear)], ['월 공제 합계', won(x.deduct)], ['월 세전 급여', won(x.gross)]]);
+      const Y = $('year') && $('year').value === '2027' ? Calc.Y2027 : Calc.Y2026, oth = Y === Calc.Y2027 ? Calc.Y2026 : Calc.Y2027;
+      const x = Calc.salary(num('annual'), num('nontax'), Math.round(num('family')) || 1, Math.round(num('kids')), Y);
+      const o = Calc.salary(num('annual'), num('nontax'), Math.round(num('family')) || 1, Math.round(num('kids')), oth);
+      $('out').innerHTML = kpi([['월 실수령액', won(x.net), 'main'], ['연 실수령액', won(x.netYear)], ['월 공제 합계', won(x.deduct)], ['월 세전 급여', won(x.gross)], [`${oth.year}년 요율이면`, won(o.net)]]) + `<p class="note">${Y.year}년 요율 기준. ${oth.year}년 요율과 월 실수령액 차이 ${won(Math.abs(x.net - o.net))}${x.net < o.net ? ' 적음' : x.net > o.net ? ' 많음' : ''} — 국민연금·장기요양 요율 차이입니다.</p>`;
       Charts.bars($('chart'), { title: '월급에서 빠지는 돈', horizontal: true, cats: ['국민연금', '건강보험', '장기요양', '고용보험', '소득세', '지방소득세'], series: [{ label: '금액', color: S.i, values: [x.pension, x.health, x.care, x.employ, x.incomeTax, x.localTax] }] });
-      $('tables').innerHTML = table('연봉별 월 실수령액 (같은 조건)', ['연봉', '월 실수령', '월 공제'], [3e7, 4e7, 5e7, 6e7, 7e7, 8e7, 1e8].map((a) => { const y = Calc.salary(a, num('nontax'), Math.round(num('family')) || 1, Math.round(num('kids'))); return { cls: Math.abs(a - num('annual')) < 1 ? 'now' : '', cells: [Charts.short(a) + '원', won(y.net), won(y.deduct)] }; }));
+      $('tables').innerHTML = table('연봉별 월 실수령액 (같은 조건)', ['연봉', '월 실수령', '월 공제'], [3e7, 4e7, 5e7, 6e7, 7e7, 8e7, 1e8].map((a) => { const y = Calc.salary(a, num('nontax'), Math.round(num('family')) || 1, Math.round(num('kids')), Y); return { cls: Math.abs(a - num('annual')) < 1 ? 'now' : '', cells: [Charts.short(a) + '원', won(y.net), won(y.deduct)] }; }));
     },
     wage() {
       const mode = $('wmode').value; showFor([mode]);
