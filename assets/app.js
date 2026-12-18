@@ -24,7 +24,14 @@
   };
   const page = document.body.dataset.page;
   const INDEX = window.AC_INDEX || [];
-  const toast = (msg) => { const t = $('toast'); if (!t) return; t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 1800); };
+  // 알림. undo 함수를 주면 "되돌리기" 버튼을 붙여 5초 동안 보여 준다(릴스 #13 삭제 되돌리기, 2026-12-18)
+  const toast = (msg, undo) => {
+    const t = $('toast'); if (!t) return;
+    t.textContent = msg; t.classList.toggle('has-undo', !!undo);
+    if (undo) { const b = document.createElement('button'); b.type = 'button'; b.className = 'undo'; b.textContent = '되돌리기'; b.addEventListener('click', () => { undo(); t.classList.remove('on', 'has-undo'); toast('되돌렸어요'); }, { once: true }); t.append(' ', b); }
+    t.classList.remove('on'); void t.offsetWidth; t.classList.add('on');
+    clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on', 'has-undo'), undo ? 5000 : 1800);
+  };
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
   // ── 1. 다크 모드·글자 크기 ──
@@ -53,13 +60,15 @@
   const ICONS = window.AC_ICONS || {};
   const dlg = $('search'), q = $('q'), qr = $('qr');
   let sel = 0, hits = [];
+  let lastHits = '';
   const renderHits = () => {
     const r = window.CalcSearch ? CalcSearch.search(INDEX, q.value) : { hits: INDEX.slice(), fuzzy: false, via: '' };
     hits = r.hits;
     sel = Math.min(sel, Math.max(0, hits.length - 1));
     const head = !hits.length ? '' : r.via === 'qwerty' ? '<li class="sug" role="presentation">한/영 전환이 안 된 것 같아요. 이 계산기를 찾으셨나요?</li>'
       : r.fuzzy ? '<li class="sug" role="presentation">정확히 맞는 이름은 없어요. 혹시 이 계산기를 찾으셨나요?</li>' : '';
-    qr.innerHTML = hits.length ? head + hits.map((x, i) => `<li role="option" aria-selected="${i === sel}" data-tone="${x.t}"><a href="/${x.s}/"><span class="tic"><svg class="ic" viewBox="0 0 24 24">${ICONS[x.i] || ''}</svg></span><span class="tt"><b>${x.n}</b><small>${x.l}</small></span></a></li>`).join('') : '<li class="empty">맞는 계산기가 없어요. 다른 말로 찾아보세요.</li>';
+    const sig = hits.map((x) => x.s).join(','); qr.classList.toggle('stag', sig !== lastHits); lastHits = sig;
+    qr.innerHTML = hits.length ? head + hits.map((x, i) => `<li role="option" aria-selected="${i === sel}" data-tone="${x.t}" style="--i:${i}"><a href="/${x.s}/"><span class="tic"><svg class="ic" viewBox="0 0 24 24">${ICONS[x.i] || ''}</svg></span><span class="tt"><b>${x.n}</b><small>${x.l}</small></span></a></li>`).join('') : '<li class="empty">맞는 계산기가 없어요. 다른 말로 찾아보세요.</li>';
   };
   const openSearch = () => { if (!dlg) return; if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); q.value = ''; sel = 0; renderHits(); q.focus(); };
   qsa('[data-open-search]').forEach((b) => b.addEventListener('click', openSearch));
@@ -85,6 +94,37 @@
   }
 
   // (2026-12-18 재디자인: 홈 카드 hover 때 열 너비가 넓어지던 효과는 뺐다 — 너비 애니메이션은 레이아웃을 흔든다)
+  // 카테고리 줄 미끄러지는 밑줄 (릴스 #2 탭 밑줄, 2026-12-18) — 밑줄 하나가 transform 으로만 움직인다
+  const cnav = qs('.catnav');
+  if (cnav) {
+    const bar = document.createElement('span'); bar.className = 'catnav-bar'; bar.setAttribute('aria-hidden', 'true'); cnav.appendChild(bar);
+    const links = qsa('a', cnav);
+    const crumbCat = (qsa('.crumb a')[1] || {}).getAttribute?.('href');
+    let cur = links.find((a) => a.getAttribute('href') === crumbCat) || (location.pathname.startsWith('/guide') ? links.find((a) => a.getAttribute('href') === '/guide/') : null);
+    const to = (a, instant) => {
+      if (!a) { bar.style.opacity = '0'; return; }
+      bar.style.transition = instant ? 'none' : '';
+      bar.style.transform = `translateX(${a.offsetLeft}px) scaleX(${a.offsetWidth / 100})`;
+      bar.style.background = getComputedStyle(a).getPropertyValue('--tone');
+      bar.style.opacity = '1';
+    };
+    to(cur, true);
+    links.forEach((a) => { a.addEventListener('mouseenter', () => to(a)); a.addEventListener('focus', () => to(a)); });
+    cnav.addEventListener('mouseleave', () => to(cur));
+    cnav.addEventListener('focusout', (e) => { if (!cnav.contains(e.relatedTarget)) to(cur); });
+    addEventListener('resize', () => to(cur, true));
+    if (page === 'home' && 'IntersectionObserver' in window) { // 홈: 지금 보고 있는 카테고리를 따라감
+      const io2 = new IntersectionObserver((ents) => ents.forEach((en) => { if (en.isIntersecting) { cur = links.find((a) => a.getAttribute('href') === '/#' + en.target.id) || cur; if (!cnav.matches(':hover')) to(cur); } }), { rootMargin: '-40% 0px -55% 0px' });
+      qsa('main > .cat[id]').forEach((c) => io2.observe(c));
+    }
+  }
+  // 마우스 조명 (릴스 #6) — 커서 위치를 --mx/--my 로 넘기면 CSS 가 그 자리를 은은하게 밝힌다
+  if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    document.addEventListener('pointermove', (e) => {
+      const el = e.target.closest && e.target.closest('.kpi.main, .tile, .calc'); if (!el) return;
+      const r = el.getBoundingClientRect(); el.style.setProperty('--mx', (e.clientX - r.left) + 'px'); el.style.setProperty('--my', (e.clientY - r.top) + 'px');
+    }, { passive: true });
+  }
   // 스크롤 등장(2026-12-18 사용자 지시 "부드러운 애니메이션"): 화면에 들어오는 섹션이 차례로 떠오른다.
   // html.js 가 붙어야만 숨기므로 스크립트가 꺼져 있으면 그대로 다 보인다. 동작 줄이기 설정이면 하지 않는다.
   const RM = matchMedia('(prefers-reduced-motion: reduce)');
@@ -108,7 +148,7 @@
   if (favBtn) {
     const s = favBtn.dataset.fav, upd = () => favBtn.setAttribute('aria-pressed', favs().includes(s));
     upd();
-    favBtn.addEventListener('click', () => { const f = favs(); const on = !f.includes(s); store.set('favs', on ? [s, ...f] : f.filter((x) => x !== s)); upd(); toast(on ? '즐겨찾기에 추가했어요' : '즐겨찾기에서 뺐어요'); });
+    favBtn.addEventListener('click', () => { const f = favs(); const on = !f.includes(s); store.set('favs', on ? [s, ...f] : f.filter((x) => x !== s)); upd(); toast(on ? '즐겨찾기에 추가했어요' : '즐겨찾기에서 뺐어요', on ? null : () => { store.set('favs', [s, ...favs().filter((x) => x !== s)]); upd(); }); });
     const rec = store.get('recent', []).filter((x) => x !== s); store.set('recent', [s, ...rec].slice(0, 12)); // 넉넉히 저장, 홈에서는 화면 폭에 맞춰 1줄만
   }
   if (page === 'home') {
@@ -204,14 +244,16 @@
 <div class="wcal" role="group" aria-label="${y}년 ${m}월 근무한 날 (누르면 선택·해제)">${['월', '화', '수', '목', '금', '토', '일'].map((w, i) => `<span class="wdh${i === 5 ? ' sat' : i === 6 ? ' sun' : ''}" aria-hidden="true">${w}</span>`).join('')}${cells}</div>
 <div class="wcal-act"><button type="button" class="ab" data-wfill="weekday">평일 모두</button><button type="button" class="ab" data-wfill="clear">이 달 지우기</button></div>
 <small class="wcal-help">근무한 날을 누르세요. 빨간 날은 공휴일, 흐린 날은 앞뒤 달(주휴 계산용)입니다.${noHol ? ' 이 해는 공휴일 표시가 없어요(2026·2027년만).' : ''}</small>`;
+    if (wDir && !RM.matches) { const g = qs('.wcal', box); g.classList.add(wDir > 0 ? 'in-r' : 'in-l'); } wDir = 0;
   };
+  let wDir = 0; // 달 넘김 방향(+1 다음 달, -1 이전 달) — 다음 그리기 때 한 번 미끄러짐
   const wcalSet = (dates) => { $('wdates').value = [...new Set(dates)].sort().join(','); rerender(); };
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-wd],[data-wnav],[data-wfill]'); if (!t || !$('wcal') || !$('wcal').contains(t)) return;
     if (t.dataset.wd) { const k = t.dataset.wd, cur = wcalDates(); wcalSet(cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]); qs(`[data-wd="${k}"]`, $('wcal'))?.focus(); return; }
-    if (t.dataset.wnav) { const [y, m] = wcalMonth().split('-').map(Number), d = new Date(y, m - 1 + Number(t.dataset.wnav), 1); $('wmonth').value = ymdKey(d).slice(0, 7); rerender(); return; }
+    if (t.dataset.wnav) { const [y, m] = wcalMonth().split('-').map(Number), d = new Date(y, m - 1 + Number(t.dataset.wnav), 1); $('wmonth').value = ymdKey(d).slice(0, 7); wDir = Number(t.dataset.wnav); rerender(); return; }
     const ym = wcalMonth(), [y, m] = ym.split('-').map(Number), rest = wcalDates().filter((k) => !k.startsWith(ym));
-    if (t.dataset.wfill === 'clear') { wcalSet(rest); toast('이 달 선택을 지웠어요'); return; }
+    if (t.dataset.wfill === 'clear') { const before = wcalDates(); wcalSet(rest); toast('이 달 선택을 지웠어요', () => wcalSet(before)); return; }
     const days = []; for (let d = 1; d <= new Date(y, m, 0).getDate(); d++) { const dt = new Date(y, m - 1, d), k = ymdKey(dt); if (dt.getDay() % 6 && !Calc.HOLIDAYS[k]) days.push(k); }
     wcalSet([...rest, ...days]); toast('공휴일을 뺀 평일을 모두 골랐어요');
   });
@@ -743,39 +785,47 @@
   // 결과 숫자 카운트업(2026-12-18): 대표 값이 이전 값에서 새 값으로 굴러간다. 진짜 값(<b>)은 처음부터 최종 숫자로 두고
   // (복사·읽어 주기·테스트가 그대로 읽음) 투명하게 한 뒤, 그 자리에 aria-hidden 사본을 겹쳐 숫자만 움직인다.
   const numOf = (t) => { const m = /-?\d[\d,]*(\.\d+)?/.exec(t || ''); return m ? { v: parseFloat(m[0].replace(/,/g, '')), s: m[0], i: m.index, d: m[1] ? m[1].length - 1 : 0, c: m[0].includes(',') } : null; };
-  let cuRaf = 0, firstRender = true;
-  const motion = (prevText) => {
-    const out = $('out'), k = qs('.kpi.main'), b = k && qs('b', k);
+  // (릴스 #3 숫자 카운트) 대표 값뿐 아니라 모든 결과 칸이 굴러간다. 같은 이름(라벨) 칸끼리 이전 값과 비교
+  let rafs = [], firstRender = true;
+  const kpiTexts = () => Object.fromEntries(qsa('#out .kpi').map((k) => [(qs('span', k) || {}).textContent, (qs('b', k) || {}).textContent]));
+  const countOne = (k, b, from) => {
+    const to = numOf(b.textContent);
+    if (!to || !from || from.v === to.v || b.children.length) return false;
+    const text = b.textContent, ov = document.createElement('b');
+    ov.className = 'count'; ov.setAttribute('aria-hidden', 'true');
+    ov.style.left = b.offsetLeft + 'px'; ov.style.top = b.offsetTop + 'px'; ov.style.width = b.offsetWidth + 'px';
+    k.appendChild(ov); b.classList.add('counting');
+    const fmt = (v) => { const t = Math.abs(v).toFixed(to.d), [ip, dp] = t.split('.'); const g = to.c ? Number(ip).toLocaleString('en-US') : ip; return text.slice(0, to.i) + (v < 0 ? '-' : '') + g + (dp ? '.' + dp : '') + text.slice(to.i + to.s.length); };
+    const t0 = performance.now(), dur = k.classList.contains('main') ? 560 : 420;
+    const step = (now) => {
+      const q = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - q, 3);
+      if (!ov.isConnected) return;
+      ov.textContent = fmt(from.v + (to.v - from.v) * e);
+      if (q < 1) rafs.push(requestAnimationFrame(step)); else { ov.remove(); b.classList.remove('counting'); }
+    };
+    rafs.push(requestAnimationFrame(step));
+    return true;
+  };
+  const motion = (prev) => {
+    const out = $('out');
     if (firstRender) { // 처음 열 때: 결과 줄이 차례로 들어오고, 그래프가 자라난다
       firstRender = false;
       if (out) { out.classList.add('fresh'); setTimeout(() => out.classList.remove('fresh'), 700); }
       const ch = $('chart'); if (ch && !RM.matches) { ch.classList.add('grow'); setTimeout(() => ch.classList.remove('grow'), 900); }
       return;
     }
-    if (!b || RM.matches) return;
-    const to = numOf(b.textContent), from = numOf(prevText);
-    if (!to || !from || from.v === to.v || b.children.length) return;
-    k.classList.remove('shine'); void k.offsetWidth; k.classList.add('shine');
-    cancelAnimationFrame(cuRaf);
-    const text = b.textContent, ov = document.createElement('b');
-    ov.className = 'count'; ov.setAttribute('aria-hidden', 'true');
-    ov.style.left = b.offsetLeft + 'px'; ov.style.top = b.offsetTop + 'px'; ov.style.width = b.offsetWidth + 'px';
-    k.appendChild(ov); b.classList.add('counting');
-    const fmt = (v) => { const s = Math.abs(v).toFixed(to.d), [ip, dp] = s.split('.'); const g = to.c ? Number(ip).toLocaleString('en-US') : ip; return text.slice(0, to.i) + (v < 0 ? '-' : '') + g + (dp ? '.' + dp : '') + text.slice(to.i + to.s.length); };
-    const t0 = performance.now(), dur = 520;
-    const step = (now) => {
-      const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
-      if (!ov.isConnected) return;
-      ov.textContent = fmt(from.v + (to.v - from.v) * e);
-      if (p < 1) cuRaf = requestAnimationFrame(step); else { ov.remove(); b.classList.remove('counting'); }
-    };
-    cuRaf = requestAnimationFrame(step);
+    if (RM.matches || !out) return;
+    rafs.forEach(cancelAnimationFrame); rafs = [];
+    qsa('.kpi', out).forEach((k) => {
+      const b = qs('b', k), lab = (qs('span', k) || {}).textContent;
+      if (b && countOne(k, b, numOf(prev[lab])) && k.classList.contains('main')) { k.classList.remove('shine'); void k.offsetWidth; k.classList.add('shine'); }
+    });
   };
   function rerender(e) {
     if (!kind || !run[kind]) return;
-    const prevMain = (qs('.kpi.main b') || {}).textContent;
+    const prevKpi = kpiTexts();
     try { run[kind](e); } catch (err) { console.error(err); }
-    try { motion(prevMain); } catch (err) { console.error(err); }
+    try { motion(prevKpi); } catch (err) { console.error(err); }
     clearTimeout(saveT); saveT = setTimeout(() => store.set(SKEY, snapshot()), 400);
     clearTimeout(annT); annT = setTimeout(announce, 600);
   }
@@ -789,15 +839,17 @@
     if (mini && outEl && 'IntersectionObserver' in window) new IntersectionObserver(([en]) => { mini.hidden = en.isIntersecting || !qs('.kpi.main'); }, { threshold: 0 }).observe(outEl);
   }
   const shareUrl = () => { const u = new URL(location.href.split('?')[0]); if (kind && run[kind]) Object.entries(snapshot()).forEach(([k, v]) => { if (v !== defaults[k]) u.searchParams.set(k, v); }); return u.toString(); };
-  const copy = async (text, ok) => { try { await navigator.clipboard.writeText(text); toast(ok); } catch (e) { prompt('아래 내용을 복사하세요', text); } };
-  qsa('[data-share]').forEach((b) => b.addEventListener('click', async () => { const u = shareUrl(); if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: document.title, url: u }); return; } catch (e) { /* 취소 */ } } copy(u, '입력값이 담긴 링크를 복사했어요'); }));
-  qsa('[data-copy-result]').forEach((b) => b.addEventListener('click', () => {
+  const CHECK = '<path d="M5 12.5l4.5 4.5L19 7.5"/>';
+  const morph = (btn) => { const ic = btn && qs('.ic', btn); if (!ic || btn.classList.contains('done')) return; const old = ic.innerHTML; ic.innerHTML = CHECK; btn.classList.add('done'); setTimeout(() => { ic.innerHTML = old; btn.classList.remove('done'); }, 1600); };
+  const copy = async (text, ok, btn) => { try { await navigator.clipboard.writeText(text); toast(ok); morph(btn); } catch (e) { prompt('아래 내용을 복사하세요', text); } };
+  qsa('[data-share]').forEach((b) => b.addEventListener('click', async () => { const u = shareUrl(); if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: document.title, url: u }); return; } catch (e) { /* 취소 */ } } copy(u, '입력값이 담긴 링크를 복사했어요', b); }));
+  qsa('[data-copy-result]').forEach((cb) => cb.addEventListener('click', () => {
     const h1 = qs('h1').textContent, lines = qsa('.kpi').map((k) => `${qs('span', k).textContent}: ${qs('b', k).textContent}`);
     const res = $('res'); if (res && !lines.length) lines.push(`${$('expr').value} = ${res.textContent}`);
     if (!lines.length) lines.push(...qsa('.pct-out').map((p) => p.textContent)); // 퍼센트 계산기
-    copy(`[${h1}]\n${lines.join('\n')}\n${shareUrl()}`, '결과를 복사했어요');
+    copy(`[${h1}]\n${lines.join('\n')}\n${shareUrl()}`, '결과를 복사했어요', cb);
   }));
-  qsa('[data-reset]').forEach((b) => b.addEventListener('click', () => { apply(defaults); store.del(SKEY); history.replaceState(null, '', location.pathname); rerender(); toast('처음 값으로 돌렸어요'); }));
+  qsa('[data-reset]').forEach((b) => b.addEventListener('click', () => { const before = snapshot(); apply(defaults); store.del(SKEY); history.replaceState(null, '', location.pathname); rerender(); toast('처음 값으로 돌렸어요', () => { apply(before); rerender(); }); }));
   qsa('[data-print]').forEach((b) => b.addEventListener('click', () => { qsa('details').forEach((d) => (d.open = true)); print(); }));
 
   // ── 10. 일반·공학용 계산기 ──
@@ -832,7 +884,11 @@
     ex.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === '=') { e.preventDefault(); equals(); } if (e.key === 'Escape') { ex.value = ''; preview(); } });
     document.addEventListener('keydown', (e) => { if (document.activeElement === ex || document.activeElement.tagName === 'INPUT' || $('search').open) return; if (/^[\d+\-*/().%^]$/.test(e.key)) { ex.focus(); } });
     hist.addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; ex.value = b.dataset.v; justEval = true; preview(); ex.focus(); });
-    qsa('[data-clear-history]').forEach((b) => b.addEventListener('click', () => { store.del('hist-' + kind); drawHist(); toast('계산 기록을 지웠어요'); }));
+    qsa('[data-clear-history]').forEach((b) => b.addEventListener('click', () => {
+      const old = store.get('hist-' + kind, []); if (!old.length) return;
+      const ol = $('history'), go = () => { store.del('hist-' + kind); drawHist(); toast('계산 기록을 지웠어요', () => { store.set('hist-' + kind, old); drawHist(); }); };
+      if (ol && !RM.matches) { qsa('li', ol).forEach((li, i) => { li.style.animationDelay = i * 30 + 'ms'; li.classList.add('leave'); }); setTimeout(go, 260); } else go();
+    }));
     drawHist(); preview();
   }
 })();

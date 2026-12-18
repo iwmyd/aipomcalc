@@ -117,14 +117,17 @@ kbd { font-family: var(--sans); font-size: .75rem; border: 1px solid var(--rule)
 .tools { display: flex; gap: 2px; }
 .tb { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid transparent; border-radius: var(--r-sm); background: none; color: var(--ink2); transition: background-color var(--dur-micro); }
 .tb:hover { background: var(--paper-2); }
-.i-sun { display: none; }
-:root[data-theme="dark"] .i-sun { display: block; } :root[data-theme="dark"] .i-moon { display: none; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .i-sun { display: block; } :root:not([data-theme="light"]) .i-moon { display: none; } }
-.catnav { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; margin-bottom: -1px; }
+.tb[data-theme-toggle] { position: relative; }
+.tb[data-theme-toggle] .ic { position: absolute; top: 50%; left: 50%; margin: -10px 0 0 -10px; transition: transform var(--dur-long) var(--ease-spring), opacity var(--dur-short); }
+.i-sun { opacity: 0; transform: rotate(-90deg) scale(.4); }
+:root[data-theme="dark"] .i-sun { opacity: 1; transform: none; } :root[data-theme="dark"] .i-moon { opacity: 0; transform: rotate(90deg) scale(.4); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .i-sun { opacity: 1; transform: none; } :root:not([data-theme="light"]) .i-moon { opacity: 0; transform: rotate(90deg) scale(.4); } }
+.catnav { position: relative; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin-bottom: -1px; }
+.catnav-bar { position: absolute; left: 0; bottom: 0; width: 100px; height: 3px; border-radius: 3px 3px 0 0; background: var(--ink); transform-origin: 0 50%; opacity: 0; pointer-events: none; transition: transform 420ms var(--ease-out), background-color var(--dur-short), opacity var(--dur-short); }
 .catnav::-webkit-scrollbar { display: none; }
 .catnav a { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border-bottom: 2px solid transparent; color: var(--ink2); text-decoration: none; font-size: .9rem; font-weight: 500; transition: border-color var(--dur-micro), color var(--dur-micro); }
 .catnav a:first-child { padding-left: 0; }
-.catnav a:hover { color: var(--tone); border-bottom-color: var(--tone); }
+.catnav a:hover { color: var(--tone); }
 
 /* ── 검색 창 (떠 있는 것만 그림자) ── */
 .search { width: min(640px, calc(100% - 32px)); margin-top: 10vh; padding: 0; border: 1px solid var(--ink); border-radius: var(--r); background: var(--paper); color: var(--ink); box-shadow: var(--shadow-float); }
@@ -525,7 +528,7 @@ html.js .rv[id] { transform: none; } /* 카테고리 바로가기(#id) 목적지
 /* 검색 창·펼치기 */
 .search[open] { animation: dlg-in var(--dur-short) var(--ease-out); }
 .search[open]::backdrop { animation: fade-in var(--dur-short) var(--ease-out); }
-#qr li { animation: rise var(--dur-short) var(--ease-out) both; }
+#qr.stag li { animation: rise var(--dur-short) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 35ms); }
 details[open] > :not(summary) { animation: rise var(--dur-short) var(--ease-out); }
 .basis summary::after, .faq summary::after { transition: transform var(--dur-short) var(--ease-spring); }
 details[open] > summary::after { transform: rotate(180deg); }
@@ -537,4 +540,45 @@ details[open] > summary::after { transform: rotate(180deg); }
   html.js .rv { opacity: 1; transform: none; }
   *, *::before, *::after { animation: none !important; }
   .tile:hover, .ab:hover, .guide-item:hover, .quick button:hover, .btn:hover { transform: none; }
+}
+
+/* ── 릴스 "디자인은 그대로, 움직임만 바꾸기 13가지" 반영 (2026-12-18) — 사용자가 뭔가 했을 때만 움직인다 ── */
+/* 1. 버튼 눌림: 누르면 쏙 들어갔다 튕겨 나옴 */
+.ab:active, .btn:active, .quick button:active, .tb:active, .fav:active, .hero-search:active, .search-btn:active, .pmode:active { transform: scale(.94); transition-duration: 60ms; }
+.k:active { transform: scale(.92); background: var(--tone-soft); transition-duration: 50ms; }
+/* 4. 카드 펼치기: FAQ·계산 기준이 높이째 부드럽게 열림 (지원 브라우저만, 나머지는 바로 열림) */
+details { interpolate-size: allow-keywords; }
+details::details-content { block-size: 0; overflow-y: clip; transition: block-size var(--dur-long) var(--ease-out), content-visibility var(--dur-long) allow-discrete; }
+details[open]::details-content { block-size: auto; }
+/* 6. 마우스 조명: 커서 자리가 은은하게 밝아짐 (app.js 가 --mx/--my) */
+.kpi.main, .tile, .calc { isolation: isolate; }
+.calc { position: relative; }
+.kpi.main::before, .tile::before, .calc::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; opacity: 0; pointer-events: none; transition: opacity var(--dur-short); }
+.kpi.main::before { background: radial-gradient(circle 220px at var(--mx, 50%) var(--my, 50%), var(--sheen), transparent 70%); z-index: 0; }
+.tile::before { background: radial-gradient(circle 140px at var(--mx, 50%) var(--my, 50%), color-mix(in oklab, var(--tone) 16%, transparent), transparent 75%); }
+.calc::before { background: radial-gradient(circle 360px at var(--mx, 50%) var(--my, 50%), color-mix(in oklab, var(--tone) 6%, transparent), transparent 70%); }
+@media (hover: hover) and (pointer: fine) { .kpi.main:hover::before, .tile:hover::before, .calc:hover::before { opacity: 1; } }
+.kpi.main > * { position: relative; z-index: 1; }
+.kpi.main > b.count { position: absolute; }
+/* 7. 아이콘 변신: 복사·공유가 끝나면 아이콘이 체크로 바뀜 */
+.ab.done { color: var(--tone); border-color: var(--tone); }
+.ab.done .ic { animation: pop-in var(--dur-long) var(--ease-spring); }
+.fav .ic { transition: transform var(--dur-long) var(--ease-spring); }
+.fav[aria-pressed="true"] .ic { transform: rotate(72deg); }
+/* 9. 넘김 방향: 달력이 누른 쪽에서 미끄러져 들어옴 */
+@keyframes in-r { from { opacity: 0; transform: translateX(32px); } to { opacity: 1; transform: none; } }
+@keyframes in-l { from { opacity: 0; transform: translateX(-32px); } to { opacity: 1; transform: none; } }
+.wcal.in-r { animation: in-r var(--dur-short) var(--ease-out); }
+.wcal.in-l { animation: in-l var(--dur-short) var(--ease-out); }
+/* 13. 삭제 되돌리기: 지우는 항목이 옆으로 빠지고, 알림에 되돌리기 */
+@keyframes leave { to { opacity: 0; transform: translateX(32px); } }
+.history li.leave { animation: leave 240ms var(--ease-out) forwards; }
+.toast { display: flex; align-items: center; gap: 8px; }
+.toast.has-undo { pointer-events: auto; }
+.toast .undo { min-height: 32px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: var(--paper); color: var(--ink); font-weight: 700; font-size: .85rem; }
+.toast .undo:hover { background: var(--paper-2); }
+@media (prefers-reduced-motion: reduce) {
+  details::details-content { transition: none; }
+  .ab:active, .btn:active, .k:active, .quick button:active, .tb:active, .fav:active { transform: none; }
+  .tb[data-theme-toggle] .ic, .fav .ic, .catnav-bar { transition: none; }
 }
