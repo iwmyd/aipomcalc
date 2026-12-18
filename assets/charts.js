@@ -76,6 +76,7 @@
     const max = niceMax(Math.max(...tot)), iw = W - M.l - M.r, ih = H - M.t - M.b;
     const fmt = opt.fmt || won;
     if (opt.horizontal) {
+      svg.classList.add('hbar'); // 처음 그릴 때 가로로 자라나는 효과(style.css .chart.grow .hbar)
       const bh = Math.min(34, ih / n - 12), lw = Math.min(90, W * 0.22); M.l = lw;
       const hw = iw - (lw - 60) - 48; // 오른쪽 값 라벨 자리
       opt.cats.forEach((c, i) => {

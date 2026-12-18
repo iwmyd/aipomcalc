@@ -85,6 +85,22 @@
   }
 
   // (2026-12-18 재디자인: 홈 카드 hover 때 열 너비가 넓어지던 효과는 뺐다 — 너비 애니메이션은 레이아웃을 흔든다)
+  // 스크롤 등장(2026-12-18 사용자 지시 "부드러운 애니메이션"): 화면에 들어오는 섹션이 차례로 떠오른다.
+  // html.js 가 붙어야만 숨기므로 스크립트가 꺼져 있으면 그대로 다 보인다. 동작 줄이기 설정이면 하지 않는다.
+  const RM = matchMedia('(prefers-reduced-motion: reduce)');
+  qsa('.hero-idx li').forEach((li, i) => li.style.setProperty('--i', i));
+  if (!RM.matches && 'IntersectionObserver' in window) {
+    const rv = qsa('main > .cat, main > .tips, main > .card:not(.calc), main > .related, main > .mine, .guide-list, .art > *').filter((e) => e.getBoundingClientRect().top > innerHeight * 0.9);
+    if (rv.length) {
+      rv.forEach((e) => e.classList.add('rv'));
+      document.documentElement.classList.add('js');
+      const io = new IntersectionObserver((ents) => {
+        let d = 0;
+        ents.forEach((en) => { if (!en.isIntersecting) return; en.target.style.setProperty('--rv-d', d + 'ms'); d += 70; en.target.classList.add('in'); io.unobserve(en.target); });
+      }, { rootMargin: '0px 0px -8% 0px' });
+      rv.forEach((e) => io.observe(e));
+    }
+  }
 
   // ── 3. 즐겨찾기·최근 사용 ──
   const favs = () => store.get('favs', []);
@@ -724,9 +740,42 @@
   }
   let saveT = null, annT = null;
   const announce = () => { const k = qs('.kpi.main'), s = $('sr-status'); if (k && s) s.textContent = qs('span', k).textContent + ' ' + qs('b', k).textContent; const mini = qs('[data-mini]'); if (k && mini) { qs('span', mini).textContent = qs('span', k).textContent; qs('b', mini).textContent = qs('b', k).textContent; } };
+  // 결과 숫자 카운트업(2026-12-18): 대표 값이 이전 값에서 새 값으로 굴러간다. 진짜 값(<b>)은 처음부터 최종 숫자로 두고
+  // (복사·읽어 주기·테스트가 그대로 읽음) 투명하게 한 뒤, 그 자리에 aria-hidden 사본을 겹쳐 숫자만 움직인다.
+  const numOf = (t) => { const m = /-?\d[\d,]*(\.\d+)?/.exec(t || ''); return m ? { v: parseFloat(m[0].replace(/,/g, '')), s: m[0], i: m.index, d: m[1] ? m[1].length - 1 : 0, c: m[0].includes(',') } : null; };
+  let cuRaf = 0, firstRender = true;
+  const motion = (prevText) => {
+    const out = $('out'), k = qs('.kpi.main'), b = k && qs('b', k);
+    if (firstRender) { // 처음 열 때: 결과 줄이 차례로 들어오고, 그래프가 자라난다
+      firstRender = false;
+      if (out) { out.classList.add('fresh'); setTimeout(() => out.classList.remove('fresh'), 700); }
+      const ch = $('chart'); if (ch && !RM.matches) { ch.classList.add('grow'); setTimeout(() => ch.classList.remove('grow'), 900); }
+      return;
+    }
+    if (!b || RM.matches) return;
+    const to = numOf(b.textContent), from = numOf(prevText);
+    if (!to || !from || from.v === to.v || b.children.length) return;
+    k.classList.remove('shine'); void k.offsetWidth; k.classList.add('shine');
+    cancelAnimationFrame(cuRaf);
+    const text = b.textContent, ov = document.createElement('b');
+    ov.className = 'count'; ov.setAttribute('aria-hidden', 'true');
+    ov.style.left = b.offsetLeft + 'px'; ov.style.top = b.offsetTop + 'px'; ov.style.width = b.offsetWidth + 'px';
+    k.appendChild(ov); b.classList.add('counting');
+    const fmt = (v) => { const s = Math.abs(v).toFixed(to.d), [ip, dp] = s.split('.'); const g = to.c ? Number(ip).toLocaleString('en-US') : ip; return text.slice(0, to.i) + (v < 0 ? '-' : '') + g + (dp ? '.' + dp : '') + text.slice(to.i + to.s.length); };
+    const t0 = performance.now(), dur = 520;
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+      if (!ov.isConnected) return;
+      ov.textContent = fmt(from.v + (to.v - from.v) * e);
+      if (p < 1) cuRaf = requestAnimationFrame(step); else { ov.remove(); b.classList.remove('counting'); }
+    };
+    cuRaf = requestAnimationFrame(step);
+  };
   function rerender(e) {
     if (!kind || !run[kind]) return;
+    const prevMain = (qs('.kpi.main b') || {}).textContent;
     try { run[kind](e); } catch (err) { console.error(err); }
+    try { motion(prevMain); } catch (err) { console.error(err); }
     clearTimeout(saveT); saveT = setTimeout(() => store.set(SKEY, snapshot()), 400);
     clearTimeout(annT); annT = setTimeout(announce, 600);
   }
