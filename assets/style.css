@@ -98,7 +98,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 button:disabled, input:disabled, select:disabled { opacity: .45; cursor: not-allowed; }
 .ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .wrap { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
-.narrow { max-width: 760px; }
+.narrow { max-width: 1120px; } /* 글 페이지: 헤더와 같은 왼쪽 선에서 시작, 읽는 폭 760px, 오른쪽은 비워 둔다(스위스 그리드) */
+.narrow > * { max-width: 760px; }
+.narrow > .sum { margin-bottom: 24px; }
 .muted { color: var(--muted); font-size: .85rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skip { position: absolute; left: -9999px; top: 0; background: var(--ink); color: var(--paper); padding: 12px 16px; z-index: 50; border-radius: 0 0 10px 0; }
@@ -425,15 +427,15 @@ details[open] > summary::after { content: '−'; }
   [data-page="home"] .cat { margin: 36px 0; }
 }
 /* 휴대폰 계산기 제목: 설명은 아이콘 옆에 끼우지 않고 화면 폭 전체로 */
-@media (max-width: 640px) {
-  .ptitle { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; row-gap: 8px; align-items: center; }
-  .ptitle > div { display: contents; }
-  .ptitle .pic { width: 44px; height: 44px; grid-column: 1; grid-row: 1; }
-  .ptitle h1 { grid-column: 2; grid-row: 1; margin: 0; }
-  .ptitle .fav { grid-column: 3; grid-row: 1; }
-  .ptitle .sum { grid-column: 1 / -1; grid-row: 2; margin: 0; }
-  .ptitle .art-meta { grid-column: 1 / -1; grid-row: 3; margin: 0; }
-}
+/* 제목 줄 — 스위스 그리드 '왼쪽 선 하나'(2026-12-18 릴스 참고): 아이콘·제목은 한 줄, 설명·작성 정보는 위치 줄·계산기 상자와 같은 왼쪽 선에서 시작 */
+.ptitle { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 16px; row-gap: 8px; align-items: center; }
+.ptitle > div { display: contents; }
+.ptitle .pic { grid-column: 1; grid-row: 1; }
+.ptitle h1 { grid-column: 2; grid-row: 1; margin: 0; }
+.ptitle .fav { grid-column: 3; grid-row: 1; margin-left: 0; }
+.ptitle .sum { grid-column: 1 / -1; grid-row: 2; margin: 4px 0 0; }
+.ptitle .art-meta { grid-column: 1 / -1; grid-row: 3; margin: 0; }
+@media (max-width: 640px) { .ptitle { column-gap: 12px; } .ptitle .pic { width: 44px; height: 44px; } }
 
 /* 체크박스 선택 칸 (FC PC방·TOP CLASS) */
 .chks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0 0; }
