@@ -816,10 +816,9 @@
     }
     if (RM.matches || !out) return;
     rafs.forEach(cancelAnimationFrame); rafs = [];
-    qsa('.kpi', out).forEach((k) => {
-      const b = qs('b', k), lab = (qs('span', k) || {}).textContent;
-      if (b && countOne(k, b, numOf(prev[lab])) && k.classList.contains('main')) { k.classList.remove('shine'); void k.offsetWidth; k.classList.add('shine'); }
-    });
+    // 카운트업은 대표 값 카드 하나만(작은 결과 칸은 값만 바로 — 2026-12-19 사용자 지적: 두 줄로 보였다)
+    const k = qs('.kpi.main', out), b = k && qs('b', k);
+    if (b && countOne(k, b, numOf(prev[(qs('span', k) || {}).textContent]))) { k.classList.remove('shine'); void k.offsetWidth; k.classList.add('shine'); }
   };
   function rerender(e) {
     if (!kind || !run[kind]) return;
@@ -831,7 +830,20 @@
   }
   if (kind && run[kind]) {
     addEventListener('pagehide', () => { clearTimeout(saveT); store.set(SKEY, snapshot()); }); // 바로 새로고침·이동해도 마지막 입력값 저장
-    fields.forEach((e) => { e.addEventListener('input', rerender); if (e.type === 'checkbox' || e.tagName === 'SELECT') e.addEventListener('change', rerender); });
+    // 입력이 끝난 뒤에만 계산(2026-12-19 사용자 지적: 82→80 고치려 2를 지우면 8로, 칸을 비우면 빈값으로 바로 계산돼 숫자가 움직였다).
+    // 숫자·글자 칸을 직접 칠 때는 손을 멈추고 0.7초 뒤·칸을 벗어날 때·Enter 때 계산하고, 칸이 비어 있으면 이전 결과를 그대로 둔다.
+    // 버튼(+100만 등)·선택 칸·체크·날짜·글자 수 세기(textarea)는 지금처럼 바로 계산.
+    let typeT = null;
+    const typed = (e) => e.tagName === 'INPUT' && ['text', 'number', 'tel', 'search', ''].includes(e.type) && e.type !== 'hidden';
+    const settle = (e) => { clearTimeout(typeT); if (e.value.trim() === '') return; rerender(); };
+    fields.forEach((e) => {
+      if (typed(e)) {
+        e.addEventListener('input', (ev) => { if (!ev.isTrusted) { clearTimeout(typeT); rerender(ev); return; } clearTimeout(typeT); if (e.value.trim() === '') return; typeT = setTimeout(() => rerender(ev), 700); });
+        e.addEventListener('change', () => settle(e));
+        e.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') settle(e); });
+      } else e.addEventListener('input', rerender);
+      if (e.type === 'checkbox' || e.tagName === 'SELECT') e.addEventListener('change', rerender);
+    });
     rerender(); announce();
     let rz = null, lastW = innerWidth; addEventListener('resize', () => { if (innerWidth === lastW) return; lastW = innerWidth; clearTimeout(rz); rz = setTimeout(rerender, 200); }); // 차트 다시 맞춤
     // 모바일: 결과가 화면 밖일 때만 요약 바
