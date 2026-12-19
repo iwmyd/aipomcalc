@@ -9,6 +9,7 @@
   const won = (v) => Math.round(v).toLocaleString('ko-KR') + '원';
   const signed = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v)).toLocaleString('ko-KR') + '원';
   // 입력칸의 min·max 를 계산에도 적용한다 (대출 기간에 큰 수를 넣으면 월별 표를 끝없이 만들어 페이지가 멈추던 문제, 2026-10-29)
+  const raw0 = (id) => { const e = $(id); return !e || !Number(String(e.value).replace(/[^\d.-]/g, '')); }; // 칸에 실제로 0·빈칸이 들어 있나(최솟값 보정 전)
   const num = (id) => {
     const e = $(id); if (!e) return 0;
     let v = Number(String(e.value).replace(/[^\d.\-]/g, '')) || 0;
@@ -188,7 +189,7 @@
   };
   qsa('input[data-money]').forEach((inp) => {
     const lab = inp.closest('.f'); const hint = document.createElement('small'); hint.className = 'won'; lab.appendChild(hint);
-    const big = (Number(inp.value.replace(/[^\d]/g, '')) || 0) >= 1e6; // 빠른 버튼은 큰 금액 칸(기본값 100만 원 이상)에만
+    const big = inp.dataset.big !== undefined || (Number(inp.value.replace(/[^\d]/g, '')) || 0) >= 1e6; // 빠른 버튼은 큰 금액 칸에만(기본값이 0이 된 뒤로는 빌드가 붙인 data-big 로 판단, 2026-12-19)
     const quick = document.createElement('div'); quick.className = 'quick'; quick.hidden = !big;
     quick.innerHTML = [['+100만', 1e6], ['+1,000만', 1e7], ['+1억', 1e8], ['0', 0]].map(([t, v]) => `<button type="button" data-add="${v}" aria-label="${t === '0' ? '0 — 금액 지우기' : t + ' 원 더하기'}">${t}</button>`).join('');
     lab.appendChild(quick);
@@ -220,7 +221,8 @@
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = `${document.title.split(' —')[0].split(' |')[0]}-${t.title}.csv`; a.click(); URL.revokeObjectURL(a.href);
     toast('CSV 파일을 저장했어요');
   });
-  const kpi = (items) => `<div class="kpis">${items.map(([k, v, c]) => `<div class="kpi ${c || ''}"><span>${k}</span><b>${v}</b></div>`).join('')}</div>`;
+  // 입력 기본값이 0이라(2026-12-19) 0으로 나누는 계산은 NaN·Infinity 대신 — 로 보인다
+  const kpi = (items) => `<div class="kpis">${items.map(([k, v, c]) => `<div class="kpi ${c || ''}"><span>${k}</span><b>${/NaN|Infinity|undefined/.test(String(v)) ? '—' : v}</b></div>`).join('')}</div>`;
   const S = { p: '--s-principal', i: '--s-interest', g: '--s-support' };
   const showFor = (state) => qsa('.calc [data-show]').forEach((d) => { d.style.display = d.dataset.show.split(' ').some((t) => state.includes(t)) ? '' : 'none'; });
 
@@ -263,7 +265,7 @@
   const yearly = (rows) => { const ys = []; rows.forEach((r) => { const y = Math.ceil(r.n / 12) - 1; ys[y] = ys[y] || { p: 0, i: 0 }; ys[y].p += r.principal; ys[y].i += r.interest; }); return ys; };
   const run = {
     loan() {
-      const P = num('principal'), rate = num('rate') / 100, n = Math.round(num('years') * 12), d = num('delta') / 100; if (!P || !n) return;
+      const P = num('principal'), rate = num('rate') / 100, n = Math.round(num('years') * 12), d = num('delta') / 100; if (!P || !n) { $('out').innerHTML = kpi([['첫 달 상환액', '0원', 'main'], ['총 이자', '0원'], ['총 상환액', '0원']]) + '<p class="note">대출 원금과 기간을 넣으면 계산합니다.</p>'; $('chart').innerHTML = ''; $('tables').innerHTML = ''; return; }
       const res = METHODS.map(([m, l]) => [m, l, Calc.loan(P, rate, n, m)]);
       const m = $('schedMethod').value, cur = res.find((x) => x[0] === m)[2], base = res[0][2];
       $('out').innerHTML = kpi([[`${METHODS.find((x) => x[0] === m)[1]} 첫 달 상환액`, won(cur.first), 'main'], ['총 이자', won(cur.totalInterest)], ['총 상환액', won(cur.totalPayment)]]) +
@@ -297,7 +299,7 @@
       $('tables').innerHTML = table('회차별 납입표', ['회차', '원금', '수수료', '납입금'], x.rows.map((r) => [r.n, won(r.principal), won(r.interest), won(r.payment)]));
     },
     savings() {
-      const kind = $('kind').value, A = num('amount'), rate = num('rate') / 100, n = Math.round(num('months')), c = $('compound').value, t = Number($('tax').value); if (!A || !n) return;
+      const kind = $('kind').value, A = num('amount'), rate = num('rate') / 100, n = Math.round(num('months')), c = $('compound').value, t = Number($('tax').value); if (!A || !n) { $('out').innerHTML = kpi([['세후 받는 금액', '0원', 'main'], ['세후 이자', '0원'], ['넣은 원금', '0원']]) + '<p class="note">금액과 기간을 넣으면 계산합니다.</p>'; $('chart').innerHTML = ''; $('tables').innerHTML = ''; return; }
       const r = kind === 'deposit' ? Calc.deposit(A, rate, n, c, t) : Calc.savings(A, rate, n, c, t), paid = kind === 'deposit' ? A : r.paid;
       $('out').innerHTML = kpi([['세후 받는 금액', won(r.total), 'main'], ['세후 이자', won(r.net)], ['세전 이자', won(r.gross)], ['이자 세금', won(r.tax)], ['넣은 원금', won(paid)], ['원금 대비 세후 이자', (r.net / paid * 100).toFixed(2) + '%']]);
       Charts.bars($('chart'), { title: '받는 금액 구성', horizontal: true, cats: ['만기 수령'], series: [{ label: '원금', color: S.p, values: [paid] }, { label: '세후 이자', color: S.i, values: [r.net] }] });
@@ -361,7 +363,7 @@
       $('tables').innerHTML = table('기념일 미리 보기', ['기념일', '날짜'], [100, 200, 300, 365, 500, 1000].map((k) => [k + '일째', Calc.addDays(from, k - 1)]));
     },
     age() {
-      const b = $('birth').value; if (!b) return; const t = $('today').value || today(), x = Calc.age(b, t);
+      const b = $('birth').value; if (!b) { $('out').innerHTML = kpi([['만 나이', '—', 'main']]) + '<p class="note">생년월일을 넣으면 계산합니다.</p>'; return; } const t = $('today').value || today(), x = Calc.age(b, t);
       const [ty] = t.split('-').map(Number), [, bm, bd] = b.split('-').map(Number);
       let next = `${ty}-${String(bm).padStart(2, '0')}-${String(bd).padStart(2, '0')}`; if (Calc.dday(t, next).diff < 0) next = `${ty + 1}-${next.slice(5)}`;
       $('out').innerHTML = kpi([['만 나이', x.man + '세', 'main'], ['연 나이', x.year + '세'], ['세는 나이', x.counting + '세'], ['다음 생일까지', 'D-' + Calc.dday(t, next).diff]]);
@@ -418,6 +420,7 @@
     },
     salary() {
       const Y = $('year') && $('year').value === '2027' ? Calc.Y2027 : Calc.Y2026, oth = Y === Calc.Y2027 ? Calc.Y2026 : Calc.Y2027;
+      if (!num('annual')) { $('out').innerHTML = kpi([['월 실수령액', '0원', 'main'], ['연 실수령액', '0원'], ['월 공제 합계', '0원'], ['월 세전 급여', '0원']]) + '<p class="note">연봉을 넣으면 계산합니다.</p>'; $('chart').innerHTML = ''; $('tables').innerHTML = ''; return; } // 0원이면 건강보험 최저보험료만 빠져 −로 보였다
       const x = Calc.salary(num('annual'), num('nontax'), Math.round(num('family')) || 1, Math.round(num('kids')), Y);
       const o = Calc.salary(num('annual'), num('nontax'), Math.round(num('family')) || 1, Math.round(num('kids')), oth);
       $('out').innerHTML = kpi([['월 실수령액', won(x.net), 'main'], ['연 실수령액', won(x.netYear)], ['월 공제 합계', won(x.deduct)], ['월 세전 급여', won(x.gross)], [`${oth.year}년 요율이면`, won(o.net)]]) + `<p class="note">${Y.year}년 요율 기준. ${oth.year}년 요율과 월 실수령액 차이 ${won(Math.abs(x.net - o.net))}${x.net < o.net ? ' 적음' : x.net > o.net ? ' 많음' : ''} — 국민연금·장기요양 요율 차이입니다.</p>`;
@@ -426,6 +429,7 @@
     },
     wage() {
       const mode = $('wmode').value; showFor([mode]);
+      if (raw0('hourly')) { $('out').innerHTML = kpi([['월 실수령액', '0원', 'main']]) + '<p class="note">시급을 넣으면 계산합니다.</p>'; $('chart').innerHTML = ''; $('tables').innerHTML = ''; return; }
       const opt = (tax) => ({ tax, pension: $('pension').value === '1', health: $('health').value === '1', employ: $('employ').value === '1', family: Math.round(num('family')) || 1, probation: $('probation').value === '1', absentDays: Math.round(num('absent')), juhyu: $('juhyu').value === '1' });
       const h = num('hours');
       let monthIn = null;
@@ -453,6 +457,7 @@
         table('세금 방식별 월 실수령액 (같은 조건)', ['방식', '월 공제', '월 실수령'], [['earned', '4대보험 + 근로소득세'], ['biz', '3.3%'], ['daily', '일용직'], ['none', '떼지 않음']].map(([k, l]) => { const y = calcBy(k); return { cls: k === tax ? 'now' : '', cells: [l, won(y.deduct), won(y.net)] }; }));
     },
     unemployment() {
+      if (!num('wage3m')) { $('out').innerHTML = kpi([['실업급여 총액', '0원', 'main'], ['1일 지급액', '0원'], ['받는 일수', '0일'], ['한 달(30일) 기준', '0원']]) + '<p class="note">퇴직 전 3개월 임금을 넣으면 계산합니다(넣기 전엔 하한액을 보여 주지 않음).</p>'; $('chart').innerHTML = ''; $('tables').innerHTML = ''; return; }
       const daily = num('days3m') ? num('wage3m') / num('days3m') : 0, x = Calc.unemployment(daily, num('hours'), num('years'), $('older').value === '1');
       $('out').innerHTML = kpi([['실업급여 총액', won(x.total), 'main'], ['1일 지급액', won(x.daily)], ['받는 일수', x.days + '일'], ['한 달(30일) 기준', won(x.monthly)]]) +
         (x.capped ? '<p class="note">평균임금의 60%가 상한(68,100원)을 넘어 상한액으로 계산했습니다.</p>' : x.floored ? `<p class="note">평균임금의 60%가 하한보다 낮아 하한액(${won(x.lower)})으로 계산했습니다.</p>` : '') +
@@ -462,6 +467,7 @@
     },
     parental() {
       const kind = $('pkind').value; showFor([kind]);
+      if (!num('pwage') || !num('pmonths')) { $('out').innerHTML = kpi([['육아휴직 급여 총액', '0원', 'main'], ['한 달 평균', '0원'], ['첫 달', '0원'], ['7개월째부터 매달', '0원']]) + '<p class="note">월 통상임금과 기간을 넣으면 계산합니다.</p>'; $('chart').innerHTML = ''; $('tables').innerHTML = ''; return; }
       const months = Math.min(18, Math.max(1, Math.round(num('pmonths')) || 1)), x = Calc.parentalLeave(num('pwage'), months, kind, Math.round(num('ptogether')));
       const first = x.rows[0], late = x.rows.find((r) => r.m >= 7);
       $('out').innerHTML = kpi([['육아휴직 급여 총액', won(x.total), 'main'], ['한 달 평균', won(x.total / months)], ['첫 달', won(first.pay)], ['7개월째부터 매달', late ? won(late.pay) : '—']]) +
@@ -520,6 +526,7 @@
       $('tables').innerHTML = x.G && T > 0 && T < 1 ? table('연승하면 승률이 이렇게 바뀝니다', ['연승', '전적', '승률'], [0, 1, 3, 5, 10, 20].map((k) => { const y = Calc.winRate(w + k, l, d, $('draw').value, T); return [k ? k + '연승' : '지금', `${w + k}승 ${l}패${d ? ' ' + d + '무' : ''}`, pct(y.rate)]; })) : '';
     },
     bmi() {
+      if (raw0('height') || raw0('weight')) { $('out').innerHTML = kpi([['BMI', '—', 'main']]) + '<p class="note">키와 몸무게를 넣으면 계산합니다.</p>'; $('chart').innerHTML = ''; $('tables').innerHTML = ''; return; }
       const x = Calc.bmi(num('height'), num('weight')); if (!isFinite(x.bmi)) return;
       $('out').innerHTML = kpi([['BMI ' + x.bmi.toFixed(1), x.level, 'main'], ['정상 체중 범위', x.normalMin.toFixed(1) + '~' + x.normalMax.toFixed(1) + 'kg'], ['정상 상한까지', num('weight') > x.normalMax ? '−' + (num('weight') - x.normalMax).toFixed(1) + 'kg' : '범위 안']]);
       Charts.gauge($('chart'), { title: 'BMI 위치 (0~40)', value: Math.min(1, x.bmi / 40), label: 'BMI ' + x.bmi.toFixed(1) });
@@ -529,6 +536,7 @@
       if (!$('last').value) $('last').value = today();
       const x = Calc.annualLeave($('start').value, $('last').value, num('used'), num('daily'));
       $('chart').innerHTML = '';
+      if (!$('start').value) { $('out').innerHTML = kpi([['지금 쓸 수 있는 연차', '—', 'main']]) + '<p class="note">입사일을 넣으면 계산합니다.</p>'; $('tables').innerHTML = ''; return; }
       if (!x) { $('out').innerHTML = '<p class="note over">마지막 근무일이 입사일보다 빠릅니다. 날짜를 확인해 주세요.</p>'; $('tables').innerHTML = ''; return; }
       $('out').innerHTML = kpi([['지금 쓸 수 있는 연차', x.cur + '일', 'main'], ['남은 연차', x.unused + '일'], ['남은 연차 수당', won(x.pay)], ['근속', x.years + '년 (' + x.serviceDays.toLocaleString('ko-KR') + '일)'], ['입사 후 생긴 연차 합계', x.total + '일'], ['다음 연차', x.next.date + ' · ' + x.next.days + '일']]) +
         (x.years === 1 ? `<p class="note">1년 차 월 단위 연차 ${x.monthly}일 + 1년 근속 연차 15일을 합쳤습니다. 1년 차 연차를 이미 썼다면 "쓴 연차"에 넣으세요.</p>` : '') +
@@ -622,6 +630,8 @@
       else if (mode === 'ratio') g = n('ratio') > 0 ? 1 / n('ratio') : NaN;
       else g = n('chi') / 10;
       $('chart').innerHTML = '';
+      const allZero = mode === 'rr' ? !n('rise') && !n('run') : mode === 'deg' ? !n('deg') : mode === 'ratio' ? !n('ratio') : mode === 'chi' ? !n('chi') : false;
+      if (allZero && !Number.isFinite(g)) { $('out').innerHTML = '<p class="note">값을 넣으면 계산합니다.</p>'; $('tables').innerHTML = ''; return; }
       if (!Number.isFinite(g)) { $('out').innerHTML = '<p class="note over">값을 확인해 주세요. 수평거리·n은 0보다 커야 하고, 각도는 90° 미만이어야 합니다.</p>'; $('tables').innerHTML = ''; return; }
       const x = Calc.slope(g, run), ok = (b) => (b ? '✔ 충족' : '✕ 초과');
       $('chart').innerHTML = window.Diagram && g > 0 && g <= 20 ? Diagram.slope(g, run) : '';
@@ -630,9 +640,10 @@
         table('자주 쓰는 구배 환산표', ['퍼센트', '각도', '1 : n', '물매'], [0.01, 0.02, 0.05, 1 / 12, 0.1, 0.125, 0.2, 0.3, 0.4, 0.5, 1].map((v) => { const y = Calc.slope(v, 0); return { cls: Math.abs(v - g) < 1e-9 ? 'now' : '', cells: [nf(y.pct, 2) + '%', nf(y.deg, 2) + '°', '1 : ' + nf(y.n, 2), nf(y.chi, 2) + '치'] }; }));
     },
     stairs() {
+      if (raw0('H')) { $('chart').innerHTML = ''; $('out').innerHTML = '<p class="note">층고를 넣으면 계산합니다.</p>'; $('tables').innerHTML = ''; return; }
       const H = Math.max(0, num('H')), tg = Math.max(1, num('target')), T = Math.max(1, num('tread')), use = $('use').value;
       $('chart').innerHTML = '';
-      if (!H) { $('out').innerHTML = '<p class="note over">층고를 넣어 주세요.</p>'; $('tables').innerHTML = ''; return; }
+      if (!H) { $('out').innerHTML = '<p class="note">층고를 넣으면 계산합니다.</p>'; $('tables').innerHTML = ''; return; }
       const x = Calc.stairs(H, tg, T), rule = Calc.STAIR_RULE[use], mm = (v) => (+v.toFixed(1)).toLocaleString('ko-KR') + 'mm';
       $('chart').innerHTML = window.Diagram ? Diagram.stairs(x.n, x.R, T, H) : '';
       $('out').innerHTML = kpi([['단 수', x.n + '단', 'main'], ['실제 단높이', mm(x.R)], ['디딤판 수', x.treads + '개'], ['계단 수평 길이', mm(x.run)], ['경사각', (+x.deg.toFixed(1)) + '°'], ['2R + T', mm(x.blondel)]]) +
