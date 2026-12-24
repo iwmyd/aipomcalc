@@ -127,11 +127,12 @@
     }, { passive: true });
   }
   // 스크롤 등장(2026-12-18 사용자 지시 "부드러운 애니메이션"): 화면에 들어오는 섹션이 차례로 떠오른다.
+  // 처음 스크롤할 때 비로소 숨긴다 — 스크롤하지 않는 검색 로봇·인쇄·전체 화면 캡처에는 처음부터 본문이 다 보인다(2026-12-24).
   // html.js 가 붙어야만 숨기므로 스크립트가 꺼져 있으면 그대로 다 보인다. 동작 줄이기 설정이면 하지 않는다.
   const RM = matchMedia('(prefers-reduced-motion: reduce)');
   qsa('.hero-idx li').forEach((li, i) => li.style.setProperty('--i', i));
-  if (!RM.matches && 'IntersectionObserver' in window) {
-    const rv = qsa('main > .cat, main > .tips, main > .card:not(.calc), main > .related, main > .mine, .guide-list, .art > *').filter((e) => e.getBoundingClientRect().top > innerHeight * 0.9);
+  if (!RM.matches && 'IntersectionObserver' in window) addEventListener('scroll', () => {
+    const rv = qsa('main > .cat, main > .tips, main > .card:not(.calc), main > .related, main > .mine, .guide-list, .art > *').filter((e) => e.getBoundingClientRect().top > innerHeight * 1.1);
     if (rv.length) {
       rv.forEach((e) => e.classList.add('rv'));
       document.documentElement.classList.add('js');
@@ -141,7 +142,7 @@
       }, { rootMargin: '0px 0px -8% 0px' });
       rv.forEach((e) => io.observe(e));
     }
-  }
+  }, { once: true, passive: true });
 
   // ── 3. 즐겨찾기·최근 사용 ──
   const favs = () => store.get('favs', []);

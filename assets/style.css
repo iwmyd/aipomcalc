@@ -586,3 +586,25 @@ details[open]::details-content { block-size: auto; }
   .ab:active, .btn:active, .k:active, .quick button:active, .tb:active, .fav:active { transform: none; }
   .tb[data-theme-toggle] .ic, .fav .ic, .catnav-bar { transition: none; }
 }
+/* 본문 도표 (fig.js) */
+.fig { margin: 18px 0; padding: 16px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--paper-2); }
+.fig figcaption { font-weight: 700; margin-bottom: 10px; }
+.fig p { margin: 0; }
+.fig .fig-lg { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 10px; font-size: .86rem; color: var(--ink2); }
+.fig-lg i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; }
+.fig ul.fig-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.fig .fig-bars li { margin: 0; padding: 0; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: .92rem; }
+.fig .fig-bars li::before { content: none; }
+.fv { text-align: right; font-variant-numeric: tabular-nums; }
+.fig .fig-bars .fl { white-space: nowrap; } .fig .fig-bars .fv { min-width: 0; }
+.fig-bars .now .fl, .fig-bars .now .fv { font-weight: 700; }
+.fb { grid-column: 1 / -1; display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; background: var(--rule); }
+.fb i { display: block; height: 100%; }
+.fig i.s0 { background: var(--s-principal); } .fig i.s1 { background: var(--s-interest); } .fig i.s2 { background: var(--s-support); }
+.fig svg { display: block; width: 100%; height: 180px; overflow: visible; }
+.fig path.g { fill: none; stroke: var(--rule-2); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.fig polyline { fill: none; stroke-width: 2.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.fig polyline.s0 { stroke: var(--s-principal); } .fig polyline.s1 { stroke: var(--s-interest); }
+.fig .fig-y { font-size: .8rem; color: var(--ink2); margin-bottom: 4px; }
+.fig .fig-x { display: flex; justify-content: space-between; font-size: .8rem; color: var(--ink2); margin-top: 6px; }
+.fig .fig-d { font-size: .9rem; color: var(--ink2); margin-top: 10px; }
