@@ -44,7 +44,7 @@
   const toKo = (s) => { if (!dict || KO.test(s)) return s; if (rev.has(s)) return rev.get(s); let q = num0(' ' + s.toLowerCase() + ' ', code).replace(/(?:₩|krw)\s*([\d,.]+)/g, '$1원'); for (const [a, b] of words) q = q.replace(a, b); return q.replace(/\s+/g, ' ').trim(); };
   const show = (s) => { const v = t(s); if (v !== s) rev.set(v, s); return v; };
 
-  const flag = (c) => `/assets/flags/${c}.webp`, set = (c) => { try { c === 'ko' ? localStorage.removeItem('ac-lang') : localStorage.setItem('ac-lang', c); } catch (e) { /* 저장 불가 */ } const u = new URL(location.href); u.searchParams.delete('lang'); if (u.href !== location.href) location.replace(u); else location.reload(); };
+  const flag = (c) => `/assets/flags/${c}.webp?v=3`, set = (c) => { try { c === 'ko' ? localStorage.removeItem('ac-lang') : localStorage.setItem('ac-lang', c); } catch (e) { /* 저장 불가 */ } const u = new URL(location.href); u.searchParams.delete('lang'); if (u.href !== location.href) location.replace(u); else location.reload(); };
   W.Lang = { code, num0, LIST, t, toKo, show, flag, set, miss, tok, brand: () => (dict && dict[hash('일셈')]) || (code === 'ko' ? '일셈' : 'Ilsem') };
   const box = D.getElementById('langs'); if (box) { box.innerHTML = LIST.map(([c, n]) => `<button type="button" role="radio" lang="${c === 'zh' ? 'zh-Hans' : c}" aria-checked="${c === code}" data-l="${c}"><img src="${flag(c)}" alt="" width="40" height="30" loading="lazy"><span>${n}</span></button>`).join(''); box.addEventListener('click', (e) => { const b = e.target.closest('[data-l]'); if (b && b.dataset.l !== code) set(b.dataset.l); }); }
   D.querySelectorAll('[data-lang-now]').forEach((i) => { i.src = flag(code); });
