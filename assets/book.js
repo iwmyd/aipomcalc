@@ -45,7 +45,7 @@
   document.querySelectorAll('.b-dlg').forEach((d) => { d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('[data-close]')) d.close(); }); }); document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.open === 'b-data') data(); $(b.dataset.open).showModal(); }));
 
   /* ── 한 줄 쓰기 ── */
-  $('b-line').addEventListener('submit', async (e) => { e.preventDefault(); const v = $('b-q').value.trim(); if (!v) return; const r = B.line(v, { learned: kv.learned }), h = $('b-hint'); if (!r) { h.textContent = '금액을 함께 써 주세요. 예: 점심 9천원'; return; } const x = B.fix(r); await put([x]); $('b-q').value = ''; ym = x.date.slice(0, 7); draw(); h.textContent = `${dayName(x.date)}, ${x.name} ${won(x.amt)}을 ${x.cat}에 썼어요.`; say(`${x.name} ${won(x.amt)}`, () => put([{ ...x, del: Date.now() }])); });
+  $('b-line').addEventListener('submit', async (e) => { e.preventDefault(); const v = $('b-q').value.trim(); if (!v) return; const r = B.line(v, { learned: kv.learned }), h = $('b-hint'); if (!r) { h.textContent = '금액을 함께 써 주세요. 예: 점심 9천원'; return; } const x = B.fix(r); await put([x]); $('b-q').value = ''; ym = x.date.slice(0, 7); draw(); h.textContent = x.type === 'in' ? `${dayName(x.date)}, ${x.name} ${won(x.amt)}을 들어온 돈에 적었어요.` : `${dayName(x.date)}, ${x.name} ${won(x.amt)}을 ${x.cat}에 적었어요.`; say(`${x.name} ${won(x.amt)}`, () => put([{ ...x, del: Date.now() }])); });
 
   /* ── 자세히 쓰기·고치기 ── */
   let cur = null, touched = false; const opts = (t, v) => B.CATS[t].map(([c]) => `<option${c === v ? ' selected' : ''}>${c}</option>`).join(''), ty = () => $('b-ef').elements.ty.value, num = (el) => Math.round(+String(el.value).replace(/[^\d]/g, '')) || 0;

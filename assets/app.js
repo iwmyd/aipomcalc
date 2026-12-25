@@ -33,7 +33,25 @@
     t.classList.remove('on'); void t.offsetWidth; t.classList.add('on');
     clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on', 'has-undo'), undo ? 5000 : 1800);
   };
+  const autoDate = (id, v) => { const e = $(id); if (!e.value) { e.value = v; e.dataset.auto = v; } };
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+  window.acToast = toast;
+
+  // ── 0. 돌고 있는 타이머: 어느 화면에서나 남은 시간을 띄우고, 끝나면 그 자리에서 소리·진동으로 알린다 ──
+  if (page !== 'timer') {
+    let el = null, tm = 0, ac = null, rung = 0, n = 0; const get = () => { try { return JSON.parse(localStorage.getItem('ac-timer')) || {}; } catch (e) { return {}; } };
+    const ding = () => { if (!ac) return; const t = ac.currentTime; [0, .22, .44].forEach((o, i) => [[1, .24, 1.6], [2.76, .13, .9], [5.4, .07, .5]].forEach(([k, v, d]) => { const s = ac.createOscillator(), g = ac.createGain(); s.frequency.value = [1046, 1318, 1568][i] * k; g.gain.setValueAtTime(0, t + o); g.gain.linearRampToValueAtTime(v, t + o + .004); g.gain.exponentialRampToValueAtTime(1e-4, t + o + d); s.connect(g).connect(ac.destination); s.start(t + o); s.stop(t + o + d); })); };
+    const tick = () => {
+      clearTimeout(tm); const S = get(), left = S.end ? S.end - Date.now() : 0; if (!S.end || S.mode === 'watch' || left < -6e5) { if (el) el.hidden = true; return; }
+      if (!el) { el = document.createElement('a'); el.className = 'tpill'; el.href = '/timer/'; el.setAttribute('aria-label', '타이머'); el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg><b></b>'; document.body.append(el); }
+      el.hidden = false; const over = left <= 0; el.classList.toggle('done', over); const s = Math.ceil(left / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), p = (x) => String(x).padStart(2, '0'), t = over ? '시간이 다 됐어요' : (h ? h + ':' + p(m) : m) + ':' + p(s % 60), b = qs('b', el); if (b.textContent !== t) b.textContent = t;
+      if (over && rung !== S.end) { rung = S.end; n = 0; } if (over && left > -3e4 && n * 2000 <= -left) { n++; if (S.snd !== false) ding(); if (navigator.vibrate) navigator.vibrate([220, 120, 220]); }
+      tm = setTimeout(tick, over ? 500 : Math.max(30, ((left - 1) % 1000) + 5));
+    };
+    addEventListener('pointerdown', () => { if (get().end) try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) { ac = null; } }, { passive: true });
+    addEventListener('storage', (e) => { if (e.key === 'ac-timer') tick(); }); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); }); addEventListener('pageshow', tick); tick();
+  }
 
   // ── 1. 다크 모드·글자 크기 ──
   qsa('[data-theme-toggle]').forEach((b) => b.addEventListener('click', () => {
@@ -64,14 +82,14 @@
   let sel = 0, hits = [], ans = null;
   let lastHits = '';
   const renderHits = () => {
-    const r = window.CalcSearch ? CalcSearch.search(INDEX, q.value) : { hits: INDEX.slice(), fuzzy: false, via: '' };
+    const r = window.CalcSearch ? CalcSearch.search(q.value.trim() ? [...INDEX, ...(window.AC_TOOLX || [])] : INDEX, q.value) : { hits: INDEX.slice(), fuzzy: false, via: '' };
     hits = r.hits;
     sel = Math.min(sel, Math.max(0, hits.length - 1));
-    const a = window.CalcAsk && CalcAsk.ask(q.value); ans = a; const ax = a && INDEX.find((x) => x.s === a.slug); if (a) { hits = [ax, ...INDEX.filter((x) => x !== ax && x.c === ax.c).slice(0, 4)]; sel = Math.min(sel, hits.length - 1); }
+    const a = window.CalcAsk && CalcAsk.ask(q.value); ans = a; const ax = a && home(a); if (a) { hits = [ax, ...INDEX.filter((x) => x !== ax && x.c === ax.c).slice(0, 4)]; sel = Math.min(sel, hits.length - 1); }
     const head = a ? '' : !hits.length ? '' : r.via === 'qwerty' ? '<li class="sug" role="presentation">한/영 전환이 안 된 것 같아요. 이 계산기를 찾으셨나요?</li>'
       : r.fuzzy ? '<li class="sug" role="presentation">정확히 맞는 이름은 없어요. 혹시 이 계산기를 찾으셨나요?</li>' : '';
     const sig = hits.map((x) => x.s).join(','); qr.classList.toggle('stag', sig !== lastHits); lastHits = sig;
-    qr.innerHTML = hits.length ? head + hits.map((x, i) => `<li role="option" aria-selected="${i === sel}" data-tone="${x.t}"${a && !i ? ' class="hit-ans"' : ''} style="--i:${i}"><a href="${a && !i ? esc(CalcAsk.href(a)) : `/${x.s}/`}"><span class="tic"><svg class="gi" aria-hidden="true"><use href="/assets/icons.svg#${x.i}"/></svg></span><span class="tt">${a && !i ? `<b>${esc(a.value)}</b><small>${esc(a.label)} · ${x.n}에서 자세히 보기</small>` : `<b>${x.n}</b><small>${x.l}</small>`}</span></a></li>`).join('') : '<li class="empty">맞는 계산기가 없어요. 다른 말로 찾아보세요.</li>';
+    qr.innerHTML = hits.length ? head + hits.map((x, i) => `<li role="option" aria-selected="${i === sel}" data-tone="${x.t}"${a && !i ? ' class="hit-ans"' : ''} style="--i:${i}"><a href="${a && !i ? esc(CalcAsk.href(a)) : x.h || `/${x.s}/`}"><span class="tic"><svg class="gi" aria-hidden="true"><use href="/assets/icons.svg#${x.i}"/></svg></span><span class="tt">${a && !i ? `<b>${esc(a.value)}</b><small>${esc(a.label)} · ${x.n}에서 자세히 보기</small>` : `<b>${x.n}</b><small>${x.l}</small>`}</span></a></li>`).join('') : '<li class="empty">맞는 계산기가 없어요. 다른 말로 찾아보세요.</li>';
   };
   const openSearch = () => { if (!dlg) return; if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); q.value = ''; sel = 0; renderHits(); q.focus(); };
   qsa('[data-open-search]').forEach((b) => b.addEventListener('click', openSearch));
@@ -81,7 +99,7 @@
     q.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown') { sel = Math.min(hits.length - 1, sel + 1); renderHits(); e.preventDefault(); }
       else if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); renderHits(); e.preventDefault(); }
-      else if (e.key === 'Enter' && hits[sel]) location.href = ans && !sel ? CalcAsk.href(ans) : `/${hits[sel].s}/`;
+      else if (e.key === 'Enter' && hits[sel]) { const u = ans && !sel ? CalcAsk.href(ans) : hits[sel].h || `/${hits[sel].s}/`; dlg.close(); location.href = u; }
     });
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
   }
@@ -91,23 +109,25 @@
   });
 
   // ── 2-1. 홈 한 줄 계산: 손을 멈추고 0.7초 뒤·Enter·계산 버튼에서 답한다(입력 도중에는 계산하지 않음). 답은 3D 계산기 액정에도 뜬다
+  /** 답이 속한 계산기(생활 계산이면 매일 계산기의 그 계산) */
+  const home = (a) => (a.h && (window.AC_TOOLX || []).find((x) => x.h === a.h)) || INDEX.find((x) => x.s === a.slug || (a.h && a.h.startsWith(`/${x.s}/`))) || INDEX.find((x) => x.s === 'basic');
   const askF = $('ask');
   if (askF && window.CalcAsk) {
     const inp = $('ask-in'), box = $('ask-out'), exs = $('ask-ex'); let t = null, last = '', cur = null; // cur: 지금 보여 주는 예문(접속·새로고침마다 새로 만든다)
-    const card = (a, ex) => { const x = INDEX.find((k) => k.s === a.slug), t = ex ? ex.t : a.label;
+    const card = (a, ex) => { const x = home(a), t = ex ? ex.t : a.label;
       document.dispatchEvent(new CustomEvent('ac:answer', { detail: { value: a.value, label: t, cat: x.c } })); box.dataset.tone = x.t; box.classList.remove('wait');
-      box.dataset.q = ex ? ex.q : ''; box.innerHTML = `${ex && !ex.q.split(/\s+/).every((w) => t.replace(/\s/g, '').includes(w)) ? `<span class="ask-q">${esc(ex.q)}</span>` : ''}<span class="ask-l">${esc(t)}</span><b class="ask-v">${esc(a.value)}</b>${a.sub.length ? `<span class="ask-sub">${a.sub.map(([k, w]) => `<span>${esc(k)} <b>${esc(w)}</b></span>`).join('')}</span>` : ''}${a.assume.length ? `<small>${esc(a.assume.join(', '))} 기준</small>` : ''}<a class="btn" href="${esc(CalcAsk.href(a))}">${a.slug === 'basic' ? '계산기 열기' : '조건 바꿔 보기'}</a>`;
+      box.dataset.q = ex ? ex.q : ''; box.innerHTML = `${ex && !ex.q.split(/\s+/).every((w) => t.replace(/\s/g, '').includes(w)) ? `<span class="ask-q">${esc(ex.q)}</span>` : ''}<span class="ask-l">${esc(t)}</span><b class="ask-v">${esc(a.value)}</b>${a.sub.length ? `<span class="ask-sub">${a.sub.map(([k, w]) => `<span>${esc(k)} <b>${esc(w)}</b></span>`).join('')}</span>` : ''}${a.assume.length ? `<small>${esc(a.assume.join(', ').replace(/ 기준$/, ''))} 기준</small>` : ''}${a.left ? `<small class="ask-left"><span>이 숫자는 계산에 넣지 않았어요</span>: ${esc(a.left.join(', '))}</small>` : ''}<a class="btn" href="${esc(CalcAsk.href(a))}">${a.slug === 'basic' ? '계산기 열기' : '조건 바꿔 보기'}</a>`;
     };
     const show = (final) => {
       clearTimeout(t); const v = inp.value.trim(); if (v === last && !final) return; last = v;
-      const a = CalcAsk.ask(v);
+      const a = CalcAsk.ask(v); try { history.replaceState(history.state, '', v && a ? '?q=' + encodeURIComponent(v) : location.pathname); } catch (e) { /* 주소를 못 바꾸는 환경 */ } // 계산기에 갔다가 뒤로 와도 물어본 것과 답이 그대로
       if (!v) { if (cur) card(cur.a, cur); return; }
       if (a) card(a); else {
         document.dispatchEvent(new CustomEvent('ac:answer', { detail: null }));
-        const words = v.replace(/[\d,.%]+\s*(억|천|백|만|원|년|개월|달)*/g, ' ').trim(), h = CalcSearch.search(INDEX, words || v), hit = words ? h.hits.slice(0, 3) : [];
+        const words = v.replace(/[\d,.%]+\s*(억|천|백|만|원|년|개월|달)*/g, ' ').trim(), h = CalcSearch.search([...INDEX, ...(window.AC_TOOLX || [])], words || v), hit = words ? h.hits.slice(0, 3) : [];
         if (!final && !hit.length) return;
         box.removeAttribute('data-tone'); box.classList.remove('wait');
-        box.innerHTML = hit.length ? `<span class="ask-l">이 계산기에서 숫자를 넣어 보세요</span><span class="ask-hits">${hit.map((k) => `<a href="/${k.s}/">${k.n}</a>`).join('')}</span>` : '<span class="ask-l">금액·금리·기간을 함께 적어 주세요. 예: 3억 4.5% 30년</span>';
+        box.innerHTML = hit.length ? `<span class="ask-l">이 계산기에서 숫자를 넣어 보세요</span><span class="ask-hits">${hit.map((k) => `<a href="${k.h || `/${k.s}/`}">${k.n}</a>`).join('')}</span>` : '<span class="ask-l">아직 못 읽는 말이에요. 숫자와 함께 이렇게 물어보세요: 3억 4.5% 30년, 87,000원 4명, 연봉 5000</span>';
       }
     };
     inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => show(false), 700); });
@@ -118,9 +138,9 @@
       const lim = innerWidth < 700 ? 168 : 116, kids = qsa('[data-ask]', exs); while (exs.scrollHeight > lim && kids.length > 3) kids.pop().remove(); // 두 줄까지만
       store.set('ex-seen', [...pack.map((p) => p.q), ...seen].slice(0, 90)); if (!inp.value.trim()) card(cur.a, cur);
     };
-    askF.addEventListener('submit', (e) => { e.preventDefault(); if (!inp.value.trim() && cur) inp.value = window.Lang ? Lang.show(cur.q) : cur.q; box.setAttribute('aria-live', 'polite'); show(true); });
+    askF.addEventListener('submit', (e) => { e.preventDefault(); if (!inp.value.trim() && cur) inp.value = window.Lang ? Lang.show(cur.q) : cur.q; box.setAttribute('aria-live', 'polite'); show(true); if (matchMedia('(pointer: coarse)').matches) { inp.blur(); box.scrollIntoView({ block: 'nearest', behavior: RM.matches ? 'auto' : 'smooth' }); } });
     exs.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; box.setAttribute('aria-live', 'polite'); if (b.dataset.ask) { inp.value = window.Lang ? Lang.show(b.dataset.ask) : b.dataset.ask; show(true); } else { inp.value = ''; last = ''; deal(); qs('[data-more]', exs).focus({ preventScroll: true }); } });
-    deal(); if (inp.value) show(false); addEventListener('ac-lang', deal); // 번역 사전이 준비되면 줄 수를 다시 맞춘다
+    { const q0 = new URLSearchParams(location.search).get('q'); if (q0) inp.value = q0.slice(0, 80); } deal(); if (inp.value) show(false); addEventListener('ac-lang', deal); // 번역 사전이 준비되면 줄 수를 다시 맞춘다
     addEventListener('pageshow', (e) => { if (e.persisted) deal(); }); // 뒤로 가기로 돌아와도 새 예문
   }
 
@@ -245,15 +265,17 @@
     const quick = document.createElement('div'); quick.className = 'quick'; quick.hidden = !big;
     quick.innerHTML = [['+100만', 1e6], ['+1,000만', 1e7], ['+1억', 1e8], ['지우기', 0]].map(([t, v]) => `<button type="button" data-add="${v}" aria-label="${!v ? '지우기 — 금액을 0으로' : t + ' 원 더하기'}">${t}</button>`).join('');
     lab.appendChild(quick);
-    const fmt = () => { const d = inp.value.replace(/[^\d]/g, ''); inp.value = d ? Number(d).toLocaleString('ko-KR') : ''; hint.textContent = Number(d) >= 1e4 ? korean(Number(d)) : ''; };
+    const dec = inp.dataset.dec !== undefined, fmt = () => { const all = inp.value.replace(dec ? /[^\d.]/g : /[^\d]/g, ''), [d, ...fr] = all.split('.'); inp.value = d || fr.length ? Number(d || 0).toLocaleString('ko-KR') + (fr.length ? '.' + fr.join('').slice(0, 8) : '') : ''; hint.textContent = Number(d) >= 1e4 ? korean(Number(d)) : ''; };
     inp.addEventListener('input', fmt); fmt();
     quick.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const add = Number(b.dataset.add); const cur = Number(inp.value.replace(/[^\d]/g, '')) || 0; inp.value = String(add ? cur + add : 0); fmt(); inp.dispatchEvent(new Event('input', { bubbles: true })); });
   });
 
+  // 숫자 칸을 누르면 전체 선택: 새로 치면 바뀐다(4.5 뒤에 3.9 를 치면 4.539 가 되던 것, 2026-12-25)
+  document.addEventListener('focusin', (e) => { const t = e.target; if (t.matches && t.matches('.calc input[type=number], .calc input[data-money]')) setTimeout(() => { if (document.activeElement === t) t.select(); }, 0); });
   // ── 6. 입력 범위 안내 ──
   qsa('.calc input[type=number]').forEach((inp) => inp.addEventListener('input', () => {
     const f = inp.closest('.f'); let m = qs('.msg', f); const v = Number(inp.value), mn = inp.min !== '' ? Number(inp.min) : -Infinity, mx = inp.max !== '' ? Number(inp.max) : Infinity;
-    const bad = inp.value !== '' && (v < mn || v > mx);
+    const bad = inp.value !== '' && v !== 0 && (v < mn || v > mx); // 0 은 아직 안 넣은 칸으로 본다
     f.classList.toggle('invalid', bad);
     if (bad) { if (!m) { m = document.createElement('span'); m.className = 'msg'; f.appendChild(m); } m.textContent = `${mn > -Infinity ? mn : ''}~${mx < Infinity ? mx : ''} 사이로 입력하세요`; } else if (m) m.remove();
   }));
@@ -322,7 +344,7 @@
       const res = METHODS.map(([m, l]) => [m, l, Calc.loan(P, rate, n, m)]);
       const m = $('schedMethod').value, cur = res.find((x) => x[0] === m)[2], base = res[0][2];
       $('out').innerHTML = kpi([[`${METHODS.find((x) => x[0] === m)[1]} 첫 달 상환액`, won(cur.first), 'main'], ['총 이자', won(cur.totalInterest)], ['총 상환액', won(cur.totalPayment)]]) +
-        table('상환 방식 비교', ['방식', '첫 달', '마지막 달', '총 이자'], res.map(([mm, l, r]) => ({ cls: mm === m ? 'now' : '', cells: [l, won(r.first), won(r.last), won(r.totalInterest)] })));
+        table('상환 방식 비교', ['방식', '총 이자', '첫 달', '마지막 달'], res.map(([mm, l, r]) => ({ cls: mm === m ? 'now' : '', cells: [l, won(r.totalInterest), won(r.first), won(r.last)] })));
       const ys = yearly(cur.rows);
       Charts.bars($('chart'), { title: '연도별로 갚는 원금과 이자', cats: ys.map((_, i) => i + 1 + '년'), series: [{ label: '원금', color: S.p, values: ys.map((y) => y.p) }, { label: '이자', color: S.i, values: ys.map((y) => y.i) }] });
       const sc = [-2, -1, 0, 1, 2].map((k) => { const rr = Math.max(0, rate + k * d), x = Calc.loan(P, rr, n, 'equal-payment'); return { cls: k ? '' : 'now', cells: [k ? (k > 0 ? '+' : '−') + (Math.abs(k) * d * 100).toFixed(2) + '%p' : '현재', (rr * 100).toFixed(2) + '%', won(x.first), k ? signed(x.first - base.first) : '-', k ? signed(x.totalInterest - base.totalInterest) : '-'] }; });
@@ -393,7 +415,7 @@
     },
     severance() {
       const x = Calc.severance(num('wage3m'), num('days3m'), Math.round(num('serviceDays')), num('bonus'), num('leavePay'));
-      $('out').innerHTML = kpi([['예상 퇴직금(세전)', won(x.amount), 'main'], ['1일 평균임금', won(x.daily)], ['근속 연수', (num('serviceDays') / 365).toFixed(2) + '년']]) + (x.eligible ? '' : '<p class="note">재직 1년 미만이라 법정 퇴직금 지급 대상이 아닙니다.</p>');
+      $('out').innerHTML = kpi([['예상 퇴직금(세전)', won(x.amount), 'main'], ['1일 평균임금', won(x.daily)], ['근속 연수', (Math.floor(num('serviceDays') / 3.65) / 100).toFixed(2) + '년']]) + (x.eligible ? '' : '<p class="note">재직 1년 미만이라 법정 퇴직금 지급 대상이 아닙니다.</p>');
       const yrs = Math.floor(num('serviceDays') / 365); if (x.eligible && x.amount > 0) { const ys = Array.from({ length: 10 }, (_, i) => Math.max(1, yrs - 4) + i); Charts.bars($('chart'), { title: '근속 연수별 퇴직금 (같은 임금)', cats: ys.map((y) => y + '년'), series: [{ label: '퇴직금', color: S.p, values: ys.map((y) => Calc.severance(num('wage3m'), num('days3m'), y * 365, num('bonus'), num('leavePay')).amount) }] }); } else $('chart').innerHTML = ''; $('tables').innerHTML = '';
     },
     rent() {
@@ -408,15 +430,14 @@
       $('tables').innerHTML = table('자주 찾는 전용면적', ['전용면적', '평 환산'], [33, 49, 59, 74, 84, 101, 114, 135].map((m) => [m + '㎡', Calc.toPyeong(m).toFixed(1) + '평']));
     },
     dday() {
-      if (!$('from').value) $('from').value = today();
-      if (!$('to').value) { const d = new Date(); d.setDate(d.getDate() + 100); $('to').value = d.toISOString().slice(0, 10); }
+      autoDate('from', today()); autoDate('to', Calc.addDays(today(), 100));
       const from = $('from').value, to = $('to').value, add = Math.round(num('add')), d = Calc.dday(from, to);
-      $('out').innerHTML = kpi([[`${from} → ${to}`, d.diff >= 0 ? `D-${d.diff}` : `D+${-d.diff}`, 'main'], ['기념일 기준', d.diff >= 0 ? d.nth + '일째' : '지난 날짜'], ['날짜 사이', Math.abs(d.diff).toLocaleString('ko-KR') + '일'], [`${add}일 뒤`, Calc.addDays(from, add)], [`${add}일째(시작일 포함)`, Calc.addDays(from, add - 1)]]);
+      $('out').innerHTML = kpi([[`${from} → ${to}`, d.diff >= 0 ? `D-${d.diff}` : `D+${-d.diff}`, 'main'], ['기념일 기준', d.diff >= 0 ? d.nth + '일째' : '지난 날짜'], ['날짜 사이', Math.abs(d.diff).toLocaleString('ko-KR') + '일'], ...(add ? [[`${add}일 뒤`, Calc.addDays(from, add)], ...(add > 0 ? [[`${add}일째(시작일 포함)`, Calc.addDays(from, add - 1)]] : [])] : [])]);
       $('chart').innerHTML = ''; V3('days', d.diff, d.diff >= 0 ? `D-${d.diff}` : `D+${-d.diff}`); if (window.View3D) View3D.say(d.diff >= 0 ? `D-${d.diff}` : `D+${-d.diff}`);
       $('tables').innerHTML = table('기념일 미리 보기', ['기념일', '날짜'], [100, 200, 300, 365, 500, 1000].map((k) => [k + '일째', Calc.addDays(from, k - 1)]));
     },
     age() {
-      const b = $('birth').value; if (!b) { $('out').innerHTML = kpi([['만 나이', '—', 'main']]) + '<p class="note">생년월일을 넣으면 계산합니다.</p>'; return; } const t = $('today').value || today(), x = Calc.age(b, t);
+      const b = $('birth').value; if (!b) { $('out').innerHTML = kpi([['만 나이', '—', 'main']]) + '<p class="note">생년월일을 넣으면 계산합니다.</p>'; return; } const t = $('today').value || today(), x = Calc.age(b, t); if (b > t) { $('out').innerHTML = kpi([['만 나이', '—', 'main']]) + '<p class="note over">생년월일이 기준일보다 뒤예요. 날짜를 확인해 주세요.</p>'; $('chart').innerHTML = ''; $('tables').innerHTML = ''; return; }
       const [ty] = t.split('-').map(Number), [, bm, bd] = b.split('-').map(Number);
       let next = `${ty}-${String(bm).padStart(2, '0')}-${String(bd).padStart(2, '0')}`; if (Calc.dday(t, next).diff < 0) next = `${ty + 1}-${next.slice(5)}`;
       $('out').innerHTML = kpi([['만 나이', x.man + '세', 'main'], ['연 나이', x.year + '세'], ['세는 나이', x.counting + '세'], ['다음 생일까지', 'D-' + Calc.dday(t, next).diff]]);
@@ -464,14 +485,14 @@
       const rows = [1, 2, 3, 4, 5].map((i) => ({ price: num('pr' + i), qty: num('q' + i) }));
       const x = Calc.avgPrice(rows), now = num('now');
       const pl = now && x.qty ? (now - x.avg) * x.qty : null;
-      $('out').innerHTML = kpi([['평균 단가(평단가)', won(x.avg), 'main'], ['총 수량', x.qty.toLocaleString('ko-KR') + '주'], ['총 매입액', won(x.cost)], ...(pl === null ? [] : [['현재가 기준 손익', signed(pl)], ['수익률', ((now / x.avg - 1) * 100).toFixed(2) + '%']])]);
+      $('out').innerHTML = kpi([['평균 단가(평단가)', x.avg % 1 && x.avg < 1000 ? x.avg.toLocaleString('ko-KR', { maximumFractionDigits: 4 }) + '원' : won(x.avg), 'main'], ['총 수량', x.qty.toLocaleString('ko-KR') + '주'], ['총 매입액', won(x.cost)], ...(pl === null ? [] : [['현재가 기준 손익', signed(pl)], ['수익률', ((now / x.avg - 1) * 100).toFixed(2) + '%']])]);
       const bought = rows.filter((r) => r.price > 0 && r.qty > 0); if (bought.length > 1) { const bs = [...bought.map((r, i) => [`${i + 1}차`, r.price]), ['평균', x.avg], ...(now ? [['현재가', now]] : [])]; Charts.bars($('chart'), { title: '산 가격과 평균 단가', cats: bs.map((b) => b[0]), series: [{ label: '1주 가격', color: S.p, values: bs.map((b) => b[1]) }] }); } else $('chart').innerHTML = ''; $('tables').innerHTML = '';
     },
     caracq() {
       const x = Calc.carAcqTax(num('price'), $('kind').value);
-      $('out').innerHTML = kpi([['내야 할 취득세', won(x.pay), 'main'], ['세율', (x.rate * 100) + '%'], ['감면 전 세액', won(x.tax)], ['감면액', won(x.cut)]]) + (x.pay === 0 ? '<p class="note">감면 한도 안이라 취득세가 없습니다.</p>' : '');
+      $('out').innerHTML = kpi([['내야 할 취득세', won(x.pay), 'main'], ['세율', +(x.rate * 100).toFixed(2) + '%'], ['감면 전 세액', won(x.tax)], ['감면액', won(x.cut)]]) + (x.pay === 0 ? '<p class="note">감면 한도 안이라 취득세가 없습니다.</p>' : '');
       if (num('price')) { const k4 = [['승용', 'car'], ['승합·화물', 'van'], ['경차', 'light'], ['전기차', 'ev']]; Charts.bars($('chart'), { title: '차 종류별 취득세 (같은 가격)', cats: k4.map((k) => k[0]), series: [{ label: '낼 세금', color: S.p, values: k4.map((k) => Calc.carAcqTax(num('price'), k[1]).pay) }] }); } else $('chart').innerHTML = '';
-      $('tables').innerHTML = table('차 종류별 비교 (같은 가격)', ['차 종류', '세율', '감면', '납부액'], [['승용', 'car'], ['승합·화물', 'van'], ['경차', 'light'], ['전기차', 'ev']].map(([l, k]) => { const y = Calc.carAcqTax(num('price'), k); return { cls: k === $('kind').value ? 'now' : '', cells: [l, y.rate * 100 + '%', won(y.cut), won(y.pay)] }; }));
+      $('tables').innerHTML = table('차 종류별 비교 (같은 가격)', ['차 종류', '세율', '감면', '납부액'], [['승용', 'car'], ['승합·화물', 'van'], ['경차', 'light'], ['전기차', 'ev']].map(([l, k]) => { const y = Calc.carAcqTax(num('price'), k); return { cls: k === $('kind').value ? 'now' : '', cells: [l, +(y.rate * 100).toFixed(2) + '%', won(y.cut), won(y.pay)] }; }));
     },
     salary() {
       const Y = $('year') && $('year').value === '2027' ? Calc.Y2027 : Calc.Y2026, oth = Y === Calc.Y2027 ? Calc.Y2026 : Calc.Y2027;
@@ -583,12 +604,12 @@
     bmi() {
       if (raw0('height') || raw0('weight')) { $('out').innerHTML = kpi([['BMI', '—', 'main']]) + '<p class="note">키와 몸무게를 넣으면 계산합니다.</p>'; $('chart').innerHTML = ''; $('tables').innerHTML = ''; return; }
       const x = Calc.bmi(num('height'), num('weight')); if (!isFinite(x.bmi)) return;
-      $('out').innerHTML = kpi([['BMI ' + x.bmi.toFixed(1), x.level, 'main'], ['정상 체중 범위', x.normalMin.toFixed(1) + '~' + x.normalMax.toFixed(1) + 'kg'], ['정상 상한까지', num('weight') > x.normalMax ? '−' + (num('weight') - x.normalMax).toFixed(1) + 'kg' : '범위 안']]);
+      $('out').innerHTML = kpi([['BMI ' + x.bmi.toFixed(1), x.level, 'main'], ['정상 체중 범위', x.normalMin.toFixed(1) + '~' + x.normalMax.toFixed(1) + 'kg'], x.level === '저체중' ? ['정상 하한까지', '+' + Math.max(0.1, x.normalMin - num('weight')).toFixed(1) + 'kg'] : ['정상 상한까지', num('weight') > x.normalMax && x.level !== '정상' ? '−' + (num('weight') - x.normalMax).toFixed(1) + 'kg' : '범위 안']]);
       Charts.gauge($('chart'), { title: 'BMI 위치 (0~40)', value: Math.min(1, x.bmi / 40), label: 'BMI ' + x.bmi.toFixed(1) });
       $('tables').innerHTML = table('대한비만학회 기준', ['BMI', '판정'], [['18.5 미만', '저체중'], ['18.5~22.9', '정상'], ['23~24.9', '비만 전 단계'], ['25~29.9', '1단계 비만'], ['30~34.9', '2단계 비만'], ['35 이상', '3단계 비만']].map(([a, b]) => ({ cls: b === x.level ? 'now' : '', cells: [a, b] })));
     },
     leave() {
-      if (!$('last').value) $('last').value = today();
+      autoDate('last', today());
       const x = Calc.annualLeave($('start').value, $('last').value, num('used'), num('daily'));
       $('chart').innerHTML = '';
       if (!$('start').value) { $('out').innerHTML = kpi([['지금 쓸 수 있는 연차', '—', 'main']]) + '<p class="note">입사일을 넣으면 계산합니다.</p>'; $('tables').innerHTML = ''; return; }
@@ -842,8 +863,8 @@
   const val = (e) => (e.type === 'checkbox' ? (e.checked ? '1' : '') : e.value);
   const setVal = (e, v) => { if (e.type === 'checkbox') e.checked = v === '1' || v === true; else e.value = v; };
   const defaults = Object.fromEntries(fields.map((e) => [e.id, val(e)]));
-  const snapshot = () => Object.fromEntries(saved.map((e) => [e.id, val(e)]));
-  const apply = (vals) => fields.forEach((e) => { if (vals[e.id] !== undefined) setVal(e, vals[e.id]); if (e.dataset.money !== undefined) e.dispatchEvent(new Event('input')); });
+  const snapshot = () => Object.fromEntries(saved.filter((e) => !e.dataset.auto || e.dataset.auto !== e.value).map((e) => [e.id, val(e)])); // 자동으로 채운 오늘 날짜는 저장하지 않는다(다음에 열면 그날 날짜로)
+  const apply = (vals) => fields.forEach((e) => { if (vals[e.id] !== undefined) setVal(e, vals[e.id]); if (e.dataset.money !== undefined || (e.type === 'number' && vals[e.id] !== undefined)) e.dispatchEvent(new Event('input')); });
   const params = new URLSearchParams(location.search);
   if (kind && run[kind]) {
     if ([...params.keys()].some((k) => defaults[k] !== undefined)) apply(Object.fromEntries(params)); else apply(store.get(SKEY, {}));
@@ -925,11 +946,17 @@
     pinBtn.addEventListener('click', () => { pin = { kpis: kpisNow(), inputs: inputsNow() }; if (!pin.kpis.length) { pin = null; toast('숫자를 먼저 넣어 주세요'); return; } drawPin(); toast('지금 결과를 담았어요. 조건을 바꿔 보세요'); $('pin').scrollIntoView({ block: 'center', behavior: RM.matches ? 'auto' : 'smooth' }); });
     calcEl.addEventListener('click', (e) => { if (e.target.closest('[data-unpin]')) unpin(); });
   }
+  const NEED = { loan: ['principal', 'years'], prepay: ['repay', 'feePeriod'], installment: ['amount', 'months'], goal: ['target', 'years'], savings: ['amount', 'months'], military: ['monthly', 'months'], parental: ['pwage', 'pmonths'], carloan: ['price', 'months'], refinance: ['balance', 'months'], caracq: ['price'], severance: ['wage3m', 'serviceDays'] }, ALWAYS = ['refinance', 'caracq', 'severance'];
   function rerender(e) {
     if (!kind || !run[kind]) return;
     const prevKpi = kpiTexts();
     if (window.View3D) View3D.begin();
     try { run[kind](e); } catch (err) { console.error(err); }
+    // 꼭 필요한 칸이 비었는데 다른 칸만 채운 경우: 최솟값으로 말없이 계산하지 않고 무엇을 넣을지 알려 준다
+    { const need = NEED[kind], miss = need ? need.filter(raw0) : []; need && need.forEach((id) => { const f = $(id) && $(id).closest('.f'); if (f) f.classList.toggle('need', miss.length > 0 && miss.length < need.length && miss.includes(id)); });
+      const off = saved.find((x) => x.closest('.f.invalid') && x.offsetParent); // 범위를 벗어난 값은 말없이 줄이지 않고 답 대신 알려 준다
+      if (off) { const l = qs('#out .kpi.main span'); $('out').innerHTML = kpi([[l ? l.textContent : '계산 결과', '—', 'main']]) + '<p class="note over">넣은 값이 범위를 벗어났어요. 표시된 칸을 확인해 주세요.</p>'; $('chart').innerHTML = ''; $('tables').innerHTML = ''; if (window.View3D) View3D.begin(); }
+      else if (miss.length && (miss.length < need.length || ALWAYS.includes(kind))) { const l = qs('#out .kpi.main span'); $('out').innerHTML = kpi([[l ? l.textContent : '계산 결과', '—', 'main']]) + '<p class="note">아직 빈칸이 있어요. 숫자를 넣으면 바로 계산합니다.</p>'; $('chart').innerHTML = ''; $('tables').innerHTML = ''; if (window.View3D) View3D.begin(); } }
     if (window.View3D) View3D.end(quick);
     sliders.forEach((f) => f()); if (pin) drawPin(); if (quick) announce();
     if (exBox) exBox.hidden = !exFields.every((f) => val(f) === '0') || !!(window.View3D && View3D.has());
@@ -957,7 +984,9 @@
     let rz = null, lastW = innerWidth; addEventListener('resize', () => { if (innerWidth === lastW) return; lastW = innerWidth; clearTimeout(rz); rz = setTimeout(rerender, 200); }); // 차트 다시 맞춤
     // 모바일: 결과가 화면 밖일 때만 요약 바
     const mini = qs('[data-mini]'), outEl = $('out');
-    if (mini && outEl && 'IntersectionObserver' in window) new IntersectionObserver(([en]) => { mini.hidden = en.isIntersecting || !qs('.kpi.main'); }, { threshold: 0 }).observe(outEl);
+    if (mini && outEl && 'IntersectionObserver' in window) { // 결과가 안 보이고 입력 칸은 보이는 동안만(값이 있을 때)
+      let outOn = false, inOn = true; const upd = () => { const b = qs('.kpi.main b'); mini.hidden = outOn || !inOn || !b || /^(0원?|—|0%)$/.test(b.textContent.trim()); }; new IntersectionObserver(([en]) => { outOn = en.isIntersecting; upd(); }, { threshold: 0 }).observe(outEl); const box = qs('.inputs'); if (box) new IntersectionObserver(([en]) => { inOn = en.isIntersecting; upd(); }, { threshold: 0 }).observe(box); new MutationObserver(upd).observe(outEl, { childList: true });
+    }
   }
   const shareUrl = () => { const u = new URL(location.href.split('?')[0]); if (kind && run[kind]) Object.entries(snapshot()).forEach(([k, v]) => { if (v !== defaults[k]) u.searchParams.set(k, v); }); return u.toString(); };
   const CHECK = '<path d="M5 12.5l4.5 4.5L19 7.5"/>';
@@ -990,8 +1019,8 @@
     const insert = (t) => { if (justEval && /^[\d.(πe√]|^sin|^cos|^tan|^ln|^log/.test(t)) ex.value = ''; justEval = false; const s = ex.selectionStart ?? ex.value.length, en = ex.selectionEnd ?? ex.value.length; ex.value = ex.value.slice(0, s) + t + ex.value.slice(en); const p = s + t.length; ex.setSelectionRange(p, p); preview(); };
     const equals = () => {
       if (!ex.value) return;
-      try { const v = Calc.evaluate(ex.value.replace(/Ans/g, '(' + ans + ')'), angle); out.textContent = fmt(v); lcd(); show3d(v, ex.value); store.set('hist-' + kind, [{ e: ex.value, r: v }, ...H()].slice(0, 50)); ans = v; drawHist(); ex.value = String(v); justEval = true; ac(); const s = $('sr-status'); if (s) s.textContent = '결과 ' + fmt(v); }
-      catch (e) { err.textContent = e.message; }
+      try { const v = Calc.evaluate(ex.value.replace(/Ans/g, '(' + ans + ')'), angle); out.textContent = fmt(v); lcd(); show3d(v, ex.value); store.set('hist-' + kind, [{ e: ex.value, r: v }, ...H()].slice(0, 50)); ans = v; drawHist(); ex.value = String(v).replace('e', 'E'); justEval = true; ac(); const s = $('sr-status'); if (s) s.textContent = '결과 ' + fmt(v); }
+      catch (e) { err.textContent = e.message; out.textContent = '—'; }
     };
     const KEYMAP = { '×': '×', '÷': '÷', '−': '−', '+': '+', '%': '%', '.': '.', '(': '(', ')': ')', 'π': 'π', 'e': 'e', '√': '√(', 'sin': 'sin(', 'cos': 'cos(', 'tan': 'tan(', 'ln': 'ln(', 'log': 'log(', 'x²': '^2', 'xʸ': '^', 'n!': '!', 'Ans': 'Ans' };
     document.addEventListener('click', (e) => {
@@ -1011,7 +1040,7 @@
     ex.addEventListener('input', () => { justEval = false; preview(); });
     ex.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === '=') { e.preventDefault(); equals(); } if (e.key === 'Escape') { ex.value = ''; preview(); } });
     document.addEventListener('keydown', (e) => { if (document.activeElement === ex || document.activeElement.tagName === 'INPUT' || $('search').open) return; if (/^[\d+\-*/().%^]$/.test(e.key)) { ex.focus(); } });
-    hist.addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; ex.value = b.dataset.v; justEval = true; preview(); ex.focus(); });
+    hist.addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; ex.value = b.dataset.v.replace('e', 'E'); justEval = true; preview(); ex.focus(); });
     qsa('[data-clear-history]').forEach((b) => b.addEventListener('click', () => {
       const old = store.get('hist-' + kind, []); if (!old.length) return;
       const ol = $('history'), go = () => { store.del('hist-' + kind); drawHist(); toast('계산 기록을 지웠어요', () => { store.set('hist-' + kind, old); drawHist(); }); };

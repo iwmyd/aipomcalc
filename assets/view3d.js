@@ -20,7 +20,7 @@
   const wakes = []; let shown = ''; new MutationObserver(() => { const u = now(); if (eng && shown && u !== shown) { shown = u; eng.view(u, isDark()).then(() => wakes.forEach((f) => f())); } }).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-scene', 'data-theme'] });
 
   /* ── 계산기: 결과 무대 ── */
-  let calls = [], st = null, box = null, spec = null, seen = false, dead = lite, view = store.get('ac-view') === '2d' ? '2d' : '3d';
+  let calls = [], st = null, box = null, spec = null, seen = false, dead = lite, pick = store.get('ac-view'), view = pick === '2d' ? '2d' : '3d'; // 좁은 화면의 막대·면적 그래프는 축과 눈금이 있는 평면이 기본(고르면 기억)
   const rec = (obj, names, tag) => { if (obj) names.forEach((n) => { const f = obj[n]; obj[n] = function (...a) { calls.push({ tag, n, a }); return f.apply(this, a); }; }); };
   rec(root.Charts, ['area', 'bars', 'gauge'], 'c'); rec(root.Diagram, ['floor', 'shape', 'solid', 'concrete', 'wall', 'slope', 'stairs', 'earth'], 'd');
   const C = root.Charts || {}, won = (v) => C.won(v), nf = (v, d = 2) => (Number.isFinite(v) ? (+v.toFixed(d)).toLocaleString('ko-KR', { maximumFractionDigits: d }) : '—');
@@ -116,17 +116,17 @@
     const chart = $('#chart'); if (!chart || box) return; box = document.createElement('div'); box.className = 's3'; box.hidden = true;
     box.innerHTML = '<div class="s3-top"><h3></h3><div class="s3-seg" role="group" aria-label="그림 보기 방식"><button type="button" data-v="3d" aria-pressed="true">입체</button><button type="button" data-v="2d" aria-pressed="false">평면</button></div></div><div class="s3-body"><p class="legend"></p><div class="s3-host"><canvas tabindex="0" role="img" aria-label="계산 결과를 입체로 보여 주는 그림"></canvas></div><div class="s3-foot"><p></p><div class="s3-ctl"><button type="button" class="tb" data-t="-0.5" aria-label="왼쪽으로 돌리기"><svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><button type="button" class="tb" data-t="0" aria-label="처음 각도로"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button><button type="button" class="tb" data-t="0.5" aria-label="오른쪽으로 돌리기"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div></div></div>';
     chart.before(box);
-    box.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.v) { view = b.dataset.v; store.set('ac-view', view); paint(); } else if (st) { if (+b.dataset.t) st.turn(+b.dataset.t); else st.reset(); } });
+    box.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.v) { view = pick = b.dataset.v; store.set('ac-view', view); paint(); } else if (st) { if (+b.dataset.t) st.turn(+b.dataset.t); else st.reset(); } });
     if ('IntersectionObserver' in root) new IntersectionObserver((es) => { if (es.some((en) => en.isIntersecting) && !seen) { seen = true; paint(); } }, { rootMargin: '300px 0px' }).observe(chart.parentElement); else seen = true;
     onTheme(() => { if (st) { const c = calls.map(toSpec).find(Boolean); if (c) { spec = c; paint(); } } });
   }
-  const viz = () => $('.viz');
+  const viz = () => $('.viz'), modeOf = () => (spec && spec.only ? '3d' : !pick && spec && spec.kind !== 'solid' && innerWidth < 700 && !FORCE ? '2d' : view);
   async function paint(quick) {
-    if (!box) return; const on = !!spec && !dead, mode = spec && spec.only ? '3d' : view; box.hidden = !on; $('.s3-seg', box).hidden = !!(spec && spec.only); if (!on) { viz().classList.remove('on3d'); return; }
+    if (!box) return; const on = !!spec && !dead, mode = modeOf(); box.hidden = !on; $('.s3-seg', box).hidden = !!(spec && spec.only); if (!on) { viz().classList.remove('on3d'); return; }
     box.querySelectorAll('[data-v]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === mode))); $('h3', box).textContent = spec.title;
     box.classList.toggle('flat', mode === '2d'); if (mode === '2d') { viz().classList.remove('on3d'); return; } if (!seen) return;
     try {
-      const E = await load(); if (!spec || (view === '2d' && !spec.only)) return; const cv = $('canvas', box); viz().classList.add('on3d');
+      const E = await load(); if (!spec || modeOf() === '2d') return; const cv = $('canvas', box); viz().classList.add('on3d');
       if (!st) wakes.push(() => st && st.wake && st.wake()); if (!st) st = E.stage($('.s3-host', box), cv, { force: FORCE, still: RM.matches });
       const note = st.set(spec, isDark(), quick); const lg = spec.legend || spec.names; $('.legend', box).innerHTML = lg ? lg.map((s) => `<span><i style="background:${s.color}"></i>${s.label}</span>`).join('') : '';
       const sum = spec.values ? spec.values.map((v, i) => `${spec.labels[i]} ${spec.fmt(v)}`).join(', ') : spec.kind === 'gauge' ? spec.label : spec.kind === 'solid' ? spec.dims.map((d) => d[2].replace(/<[^>]+>/g, ' ')).join(', ') : `${spec.cats.length}개 기둥, 가장 높은 값 ${spec.short(Math.max(...spec.cats.map((_, i) => spec.series.reduce((a, s) => a + s.values[i], 0))))}. 정확한 값은 평면 보기와 아래 표에 있습니다`;

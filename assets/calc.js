@@ -133,24 +133,25 @@
     const s = String(src).replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/π/g, 'pi').replace(/√/g, 'sqrt').replace(/\s+/g, '');
     let i = 0;
     const toRad = (x) => (angle === 'rad' ? x : (x * Math.PI) / 180), fromRad = (x) => (angle === 'rad' ? x : (x * 180) / Math.PI);
-    const round = (x) => (Math.abs(x) < 1e-12 ? 0 : x);
+    const round = (x) => (Math.abs(x) < 1e-12 ? 0 : x), dom = (good, x) => { if (!good) throw new Error('정의되지 않음'); return x; };
+    const near = (v, a, b) => { const m = Math.max(Math.abs(a), Math.abs(b)); if (!m || !isFinite(v) || Number.isInteger(v)) return v; const d = 14 - Math.floor(Math.log10(m)); return d >= 0 && d <= 100 ? +v.toFixed(d) : v; }; // 더하기·빼기 소수 오차(100.1 − 100)를 큰 쪽 자릿수에 맞춰 정리
     const F = {
       sin: (x) => round(Math.sin(toRad(x))), cos: (x) => round(Math.cos(toRad(x))), tan: (x) => { const c = Math.cos(toRad(x)); if (Math.abs(c) < 1e-12) throw new Error('정의되지 않음'); return round(Math.tan(toRad(x))); },
-      asin: (x) => fromRad(Math.asin(x)), acos: (x) => fromRad(Math.acos(x)), atan: (x) => fromRad(Math.atan(x)),
-      ln: (x) => Math.log(x), log: (x) => Math.log10(x), sqrt: (x) => { if (x < 0) throw new Error('음수의 제곱근'); return Math.sqrt(x); }, abs: Math.abs,
+      asin: (x) => fromRad(Math.asin(dom(Math.abs(x) <= 1, x))), acos: (x) => fromRad(Math.acos(dom(Math.abs(x) <= 1, x))), atan: (x) => fromRad(Math.atan(x)),
+      ln: (x) => Math.log(dom(x > 0, x)), log: (x) => Math.log10(dom(x > 0, x)), sqrt: (x) => { if (x < 0) throw new Error('음수의 제곱근'); return Math.sqrt(x); }, abs: Math.abs,
     };
     const peek = () => s[i];
     const fact = (n) => { if (n < 0 || !Number.isInteger(n) || n > 170) throw new Error('계승은 0~170 정수만'); let r = 1; for (let k = 2; k <= n; k++) r *= k; return r; };
     function primary() {
       if (peek() === '(') { i++; const v = expr(); if (peek() !== ')') throw new Error('괄호 짝이 맞지 않음'); i++; return v; }
-      const num = s.slice(i).match(/^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/i);
-      if (num) { i += num[0].length; return parseFloat(num[0]); }
-      const id = s.slice(i).match(/^[a-z]+/i);
+      const num = s.slice(i).match(/^(\d+\.?\d*|\.\d+)(E[+-]?\d+)?/); // 지수는 대문자 E 만(소문자 e 는 자연상수 — 3e+1 = 3×e+1)
+      if (num) { i += num[0].length; if (peek() === '.') throw new Error('수식이 올바르지 않음'); return parseFloat(num[0]); }
+      const id = s.slice(i).match(/^(?:asin|acos|atan|sin|cos|tan|sqrt|log|ln|abs|pi|e(?![a-z])|e(?=pi|sin|cos|tan|asin|acos|atan|sqrt|log|ln|abs|e))/i) || s.slice(i).match(/^[a-z]+/i); // 2πe·πsin(30)처럼 붙여 쓴 이름을 하나씩
       if (id) {
         const name = id[0].toLowerCase(); i += id[0].length;
         if (name === 'pi') return Math.PI;
         if (name === 'e') return Math.E;
-        if (F[name]) { if (peek() !== '(') { const arg = unary(); return F[name](arg); } i++; const v = expr(); if (peek() !== ')') throw new Error('괄호 짝이 맞지 않음'); i++; return F[name](v); }
+        if (F[name]) { if (peek() !== '(') { const arg = val(unary()); return F[name](arg); } i++; const v = expr(); if (peek() !== ')') throw new Error('괄호 짝이 맞지 않음'); i++; return F[name](v); }
         throw new Error('알 수 없는 기호: ' + name);
       }
       throw new Error('수식이 올바르지 않음');
@@ -181,14 +182,15 @@
         const save = i; let r = unary(); // a ± b% → a의 b%
         if (typeof r === 'object' && (peek() === undefined || peek() === ')' || peek() === '+' || peek() === '-')) r = v * r.v / 100;
         else { i = save; r = term(); }
-        v = c === '+' ? v + r : v - r;
+        v = near(c === '+' ? v + r : v - r, v, r);
       }
     }
     if (!s) return 0;
     const out = val(expr());
     if (i < s.length) throw new Error('수식이 올바르지 않음');
+    if (Number.isNaN(out)) throw new Error('정의되지 않음');
     if (!isFinite(out)) throw new Error('결과가 너무 큼');
-    return parseFloat(out.toPrecision(12));
+    return Number.isSafeInteger(out) ? out : parseFloat(out.toPrecision(15)); // 정수는 그대로, 소수는 15자리에서 오차 정리
   }
 
   /** 자동차 할부: 원금 = 차량가 − 선납금, 원리금균등 */
@@ -206,9 +208,9 @@
     if (fuel === 'ev') base = 100000;
     else { perCc = cc <= 1000 ? 80 : cc <= 1600 ? 140 : 200; base = cc * perCc; }
     const n = Math.min(Math.max(1, Math.floor(ageYears)), 12);
-    const cut = fuel === 'ev' || n < 3 ? 0 : 0.05 * (n - 2);
-    const tax = Math.floor(base * (1 - cut) / 10) * 10;
-    const edu = Math.floor(tax * 0.3 / 10) * 10;
+    const off = fuel === 'ev' || n < 3 ? 0 : 5 * (n - 2), cut = off / 100; // 정수 %로 곱해 소수 오차로 10원이 빠지지 않게
+    const tax = Math.floor(base * (100 - off) / 1000) * 10;
+    const edu = Math.floor(tax * 3 / 100) * 10;
     return { perCc, base, cut, tax, edu, total: tax + edu, half: (tax + edu) / 2 };
   }
   /** 자동차세 연납 공제 (지방세법 제128조 ③·④, 시행령 제125조 ⑥ 이자율 5%) — 자동차세 본세 기준, 10원 미만 버림.
@@ -232,6 +234,7 @@
     year: 2026,
     pension: 0.0475, pensionMin: 410000, pensionMax: 6590000, // 국민연금 근로자 4.75%, 기준소득월액 하·상한
     health: 0.03595, care: 0.1314, employ: 0.009,             // 건강보험 근로자 3.595%, 장기요양 = 건보료×13.14%, 고용보험 0.9%
+    healthMax: 4591740,                                       // 건강보험료 본인 부담 상한 = 직장 보수월액보험료 상한 9,183,480원의 절반 (보건복지부고시 제2025-222호, 2026-01-01 시행)
     employBoss: 0.0025,                                       // 고용안정·직업능력개발(회사만, 150인 미만 0.25%)
     bizTax: 0.03, dailyDed: 150000,                           // 사업소득 원천징수 3%(+지방 0.3%), 일용근로 근로소득공제 일 15만 원
     minWage: 10320,                                           // 2026 최저임금(시간급)
@@ -239,7 +242,7 @@
   };
   // 2027 기준값 — 확정된 값만 덮어쓴다. 시행 전이라 아직 CUR 에 쓰지 않는다.
   // 출처: 장기요양 13.90% 보건복지부 2026-10-30 / 국민연금 10%(근로자 5.0%) 보건복지부 연금개혁 / 최저임금 10,700원 고용노동부 고시 제2026-60호
-  // 미확정(시행령 공포·공식 발표 확인 후 여기에 추가): 고용보험 근로자 1.0%(employ), 구직급여 1일 상한(ubMax)
+  // 미확정(시행령 공포·공식 발표 확인 후 여기에 추가): 고용보험 근로자 1.0%(employ), 구직급여 1일 상한(ubMax), 건강보험료 상한(healthMax — 2026-12-25 현재 2027년 고시 없음)
   const Y2027 = { ...Y2026, year: 2027, pension: 0.05, care: 0.139, minWage: 10700 };
   // 지금 적용하는 연도(급여·시급·실업급여). 시행 뒤 이 한 줄과 화면 문구를 바꾼다. 연말정산(yearEnd)은 귀속 연도라 Y2026 고정.
   const CUR = Y2026;
@@ -269,8 +272,8 @@
   /** 연봉 실수령액 (월). nonTax: 월 비과세(식대 등) */
   function salary(annual, nonTax, family, kids, Y = CUR) {
     const gross = annual / 12, taxable = Math.max(0, gross - nonTax);
-    const pension = floor10(Math.min(Math.max(taxable, Y.pensionMin), Y.pensionMax) * Y.pension);
-    const health = floor10(taxable * Y.health), care = floor10(health * Y.care), employ = floor10(taxable * Y.employ);
+    const pension = taxable > 0 ? Math.min(floor10(taxable), floor10(Math.min(Math.max(taxable, Y.pensionMin), Y.pensionMax) * Y.pension)) : 0;
+    const health = floor10(Math.min(taxable * Y.health, Y.healthMax)), care = floor10(health * Y.care), employ = floor10(taxable * Y.employ);
     const incomeTax = floor10(incomeTaxYear(taxable * 12, family, kids, pension * 12, (health + care + employ) * 12) / 12);
     const localTax = floor10(incomeTax * 0.1);
     const deduct = pension + health + care + employ + incomeTax + localTax;
@@ -281,7 +284,7 @@
   const percent = {
     of: (a, p) => (a * p) / 100,                              // a의 p%
     ratio: (a, b) => (b ? (a / b) * 100 : NaN),               // a는 b의 몇 %
-    change: (from, to) => (from ? ((to - from) / from) * 100 : NaN), // from→to 증감률
+    change: (from, to) => (from ? ((to - from) / Math.abs(from)) * 100 : NaN), // from→to 증감률
     apply: (a, p) => a * (1 + p / 100),                       // a를 p% 늘리면(음수면 줄이면)
   };
 
@@ -315,8 +318,8 @@
   /** 세전 월급 → 4대보험·세금. dailyPay·workDays 는 일용직 세금(일 단위 계산)에만 쓴다 */
   function wageDeduct(gross, dailyPay, workDays, opt) {
     const ins = opt.tax !== 'biz' && opt.tax !== 'none';
-    const pension = ins && opt.pension ? floor10(Math.min(Math.max(gross, CUR.pensionMin), CUR.pensionMax) * CUR.pension) : 0;
-    const health = ins && opt.health ? floor10(gross * CUR.health) : 0, care = floor10(health * CUR.care);
+    const pension = ins && opt.pension && gross > 0 ? Math.min(floor10(gross), floor10(Math.min(Math.max(gross, CUR.pensionMin), CUR.pensionMax) * CUR.pension)) : 0;
+    const health = ins && opt.health ? floor10(Math.min(gross * CUR.health, CUR.healthMax)) : 0, care = floor10(health * CUR.care);
     const employ = ins && opt.employ ? floor10(gross * CUR.employ) : 0;
     let incomeTax = 0, localTax = 0;
     if (opt.tax === 'earned') { incomeTax = floor10(incomeTaxYear(gross * 12, opt.family || 1, 0, pension * 12, (health + care + employ) * 12) / 12); localTax = floor10(incomeTax * 0.1); }
@@ -530,8 +533,8 @@
 
   /** BMI (대한비만학회 2022 기준): <18.5 저체중, ~22.9 정상, ~24.9 비만 전 단계, ~29.9 1단계 비만, ~34.9 2단계, 35+ 3단계 */
   function bmi(heightCm, weightKg) {
-    const m = heightCm / 100, v = weightKg / (m * m);
-    const level = v < 18.5 ? '저체중' : v < 23 ? '정상' : v < 25 ? '비만 전 단계' : v < 30 ? '1단계 비만' : v < 35 ? '2단계 비만' : '3단계 비만';
+    const m = heightCm / 100, v = weightKg / (m * m), r = Math.round(v * 10) / 10; // 표가 소수 첫째 자리 기준(18.5~22.9)이라 보이는 값으로 판정
+    const level = r < 18.5 ? '저체중' : r < 23 ? '정상' : r < 25 ? '비만 전 단계' : r < 30 ? '1단계 비만' : r < 35 ? '2단계 비만' : '3단계 비만';
     return { bmi: v, level, normalMin: 18.5 * m * m, normalMax: 22.9 * m * m };
   }
 
@@ -585,7 +588,7 @@
     if (kind === 'officetel') rate = deal === 'sale' ? 0.005 : 0.004;
     else if (kind === 'other') rate = 0.009;
     else { const row = BROKER[deal].find(([up]) => amount < up); rate = row[1]; cap = row[2] || null; }
-    const raw = Math.floor(amount * rate), fee = cap ? Math.min(raw, cap) : raw;
+    const raw = Math.floor(+(amount * rate).toFixed(3)), fee = cap ? Math.min(raw, cap) : raw;
     const vat = vatOn ? Math.round(fee * 0.1) : 0;
     return { amount, rate, cap, raw, capped: cap !== null && raw > cap, fee, vat, total: fee + vat };
   }
@@ -603,7 +606,7 @@
     const earn = Math.max(0, income - expense);
     const base = Math.max(0, earn - 1.5e6 * Math.max(1, family) - (pensionPaid || 0));
     const calc = basicTax(base), tax = Math.max(0, Math.floor(calc) - 70000), local = Math.floor(tax * 0.1);
-    const prepaid = Math.floor(income * 0.03), prepaidLocal = Math.floor(income * 0.003);
+    const prepaid = Math.floor(income * 3 / 100), prepaidLocal = Math.floor(income * 3 / 1000);
     const refund = prepaid + prepaidLocal - tax - local;
     return { expense, earn, base, calc, tax, local, prepaid, prepaidLocal, refund };
   }
@@ -633,7 +636,7 @@
         const p = (a + b + c) / 2; area = Math.sqrt(p * (p - a) * (p - b) * (p - c)); perim = a + b + c; break; }
       case 'circle': area = P * (v.d / 2) ** 2; perim = P * v.d; break;
       case 'trap': area = (v.top + v.bottom) / 2 * v.th; break;
-      case 'sector': area = P * v.r * v.r * v.angle / 360; perim = 2 * v.r + 2 * P * v.r * v.angle / 360; break;
+      case 'sector': area = P * v.r * v.r * v.angle / 360; perim = (v.angle >= 360 ? 0 : 2 * v.r) + 2 * P * v.r * v.angle / 360; break; // 360°면 원이라 반지름 두 변이 없다
       case 'ellipse': { const a = v.ea, b = v.eb; area = P * a * b; const h = a + b > 0 ? ((a - b) / (a + b)) ** 2 : 0; perim = P * (a + b) * (1 + 3 * h / (10 + Math.sqrt(4 - 3 * h))); break; } // 둘레: 라마누잔 근사
       case 'poly': { const pts = v.pts || []; if (pts.length < 3) { err = '꼭짓점 좌표를 3개 이상 넣어 주세요.'; break; }
         let s2 = 0, per = 0; for (let i = 0; i < pts.length; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length]; s2 += x1 * y2 - x2 * y1; per += Math.hypot(x2 - x1, y2 - y1); }

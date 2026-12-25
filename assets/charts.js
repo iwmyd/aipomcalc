@@ -12,7 +12,7 @@
 
   function frame(host, title, legend, h) {
     host.innerHTML = '';
-    W = Math.max(300, Math.round(host.clientWidth || 720)); H = h || (W < 520 ? 230 : 270); // 화면 폭에 맞춰 그려 글자 크기 유지
+    W = Math.max(300, Math.round(host.clientWidth || (innerWidth < 700 ? innerWidth - 64 : 720))); H = h || (W < 520 ? 230 : 270); // 화면 폭에 맞춰 그려 글자 크기 유지
     const wrap = document.createElement('div'); wrap.className = 'chart-wrap';
     if (title) { const h = document.createElement('h3'); h.textContent = title; host.appendChild(h); }
     if (legend && legend.length > 1) {
