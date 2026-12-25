@@ -312,3 +312,5 @@ html.rg:not([data-theme="dark"]) :is(.ask-ex button:not(.more), .quick button, .
 html.rg:not([data-theme="dark"]) .il .bead { box-shadow: inset 0 0 0 max(1px, .035em) rgb(10 22 42 / .5), inset -.03em -.05em .09em rgb(10 22 42 / .34); }
 @media (min-width: 1100px) { .d-grid.d-grid > #v-log#v-log { align-self: stretch; } :root:not([data-side="min"]) .top .side-x.side-x { top: 19px; } }
 @media (max-width: 1099px) { .ask-out.ask-out:not(.wait) { align-content: start; padding-top: 28px; } }
+@media (min-width: 1100px) { .t-head.t-head { margin-bottom: 26px; } .t-dial.t-dial { width: min(100%, 560px, calc(100dvh - 180px)); } }
+.b-empty p, .note, .b-scan-hint { text-wrap: balance; }

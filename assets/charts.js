@@ -98,7 +98,7 @@
           base += v;
         });
       });
-      const ax = el('g', { class: 'axis' }, svg), step = Math.max(1, Math.ceil(n / 12));
+      const ax = el('g', { class: 'axis' }, svg), step = Math.max(1, Math.ceil(n / Math.min(12, Math.max(3, iw / 42)))); // 좁은 화면에서 축 글자가 붙지 않게
       for (let i = 0; i < n; i += step) { const t = el('text', { x: M.l + slot * i + slot / 2, y: H - 8, 'text-anchor': 'middle' }, ax); t.textContent = opt.cats[i]; }
     }
     function bind(r, html, cx, cy) {
