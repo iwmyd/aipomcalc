@@ -1,4 +1,4 @@
-/* 에이팜 종합계산기 — 사이트 공통 편의 기능 + 계산기별 화면
+/* 일셈 — 사이트 공통 편의 기능 + 계산기별 화면
  * 편의 기능: 검색(초성·단축키 / Ctrl+K), 즐겨찾기, 최근 사용, 입력값 자동 저장·복원, 링크 공유(입력값 포함), 결과 복사,
  * 초기화, 인쇄·PDF, 다크 모드, 글자 크게, 금액 한글 읽기, 빠른 금액 버튼, 입력 범위 안내, 표 CSV 저장, 맨 위로,
  * 모바일 결과 요약 바, 화면낭독 결과 안내, 저장 기록 지우기, 일반·공학용 계산기(키보드·기록) */
@@ -42,6 +42,7 @@
     document.documentElement.dataset.theme = next; store.set('theme', next); try { localStorage.setItem('ac-theme', next); } catch (e) {}
     rerender();
   }));
+  addEventListener('ac-theme', () => rerender());
   qsa('[data-zoom]').forEach((b) => b.addEventListener('click', () => {
     const lg = document.documentElement.dataset.zoom !== 'lg';
     if (lg) document.documentElement.dataset.zoom = 'lg'; else delete document.documentElement.dataset.zoom;
@@ -52,24 +53,25 @@
   // 고정 헤더 높이 → 카테고리(/#work 등)로 이동했을 때 제목·목록이 헤더에 가리지 않게 (2026-10-31)
   const topEl = qs('.top');
   if (topEl) {
-    const setTopH = () => document.documentElement.style.setProperty('--top-h', topEl.offsetHeight + 'px');
+    const setTopH = () => document.documentElement.style.setProperty('--top-h', (getComputedStyle(topEl).position === 'fixed' ? 20 : topEl.offsetHeight) + 'px');
     setTopH(); if ('ResizeObserver' in window) new ResizeObserver(setTopH).observe(topEl); else addEventListener('resize', setTopH);
     if (location.hash.length > 1) addEventListener('load', () => { const t = document.getElementById(decodeURIComponent(location.hash.slice(1))); if (t) t.scrollIntoView(); });
   }
 
+  const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   // ── 2. 검색 (초성·별칭·오타 보정·한/영 자판 실수) — 로직은 search.js ──
-  const ICONS = window.AC_ICONS || {};
   const dlg = $('search'), q = $('q'), qr = $('qr');
-  let sel = 0, hits = [];
+  let sel = 0, hits = [], ans = null;
   let lastHits = '';
   const renderHits = () => {
     const r = window.CalcSearch ? CalcSearch.search(INDEX, q.value) : { hits: INDEX.slice(), fuzzy: false, via: '' };
     hits = r.hits;
     sel = Math.min(sel, Math.max(0, hits.length - 1));
-    const head = !hits.length ? '' : r.via === 'qwerty' ? '<li class="sug" role="presentation">한/영 전환이 안 된 것 같아요. 이 계산기를 찾으셨나요?</li>'
+    const a = window.CalcAsk && CalcAsk.ask(q.value); ans = a; const ax = a && INDEX.find((x) => x.s === a.slug); if (a) { hits = [ax, ...INDEX.filter((x) => x !== ax && x.c === ax.c).slice(0, 4)]; sel = Math.min(sel, hits.length - 1); }
+    const head = a ? '' : !hits.length ? '' : r.via === 'qwerty' ? '<li class="sug" role="presentation">한/영 전환이 안 된 것 같아요. 이 계산기를 찾으셨나요?</li>'
       : r.fuzzy ? '<li class="sug" role="presentation">정확히 맞는 이름은 없어요. 혹시 이 계산기를 찾으셨나요?</li>' : '';
     const sig = hits.map((x) => x.s).join(','); qr.classList.toggle('stag', sig !== lastHits); lastHits = sig;
-    qr.innerHTML = hits.length ? head + hits.map((x, i) => `<li role="option" aria-selected="${i === sel}" data-tone="${x.t}" style="--i:${i}"><a href="/${x.s}/"><span class="tic"><svg class="ic" viewBox="0 0 24 24">${ICONS[x.i] || ''}</svg></span><span class="tt"><b>${x.n}</b><small>${x.l}</small></span></a></li>`).join('') : '<li class="empty">맞는 계산기가 없어요. 다른 말로 찾아보세요.</li>';
+    qr.innerHTML = hits.length ? head + hits.map((x, i) => `<li role="option" aria-selected="${i === sel}" data-tone="${x.t}"${a && !i ? ' class="hit-ans"' : ''} style="--i:${i}"><a href="${a && !i ? esc(CalcAsk.href(a)) : `/${x.s}/`}"><span class="tic"><svg class="gi" aria-hidden="true"><use href="/assets/icons.svg#${x.i}"/></svg></span><span class="tt">${a && !i ? `<b>${esc(a.value)}</b><small>${esc(a.label)} · ${x.n}에서 자세히 보기</small>` : `<b>${x.n}</b><small>${x.l}</small>`}</span></a></li>`).join('') : '<li class="empty">맞는 계산기가 없어요. 다른 말로 찾아보세요.</li>';
   };
   const openSearch = () => { if (!dlg) return; if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); q.value = ''; sel = 0; renderHits(); q.focus(); };
   qsa('[data-open-search]').forEach((b) => b.addEventListener('click', openSearch));
@@ -79,7 +81,7 @@
     q.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown') { sel = Math.min(hits.length - 1, sel + 1); renderHits(); e.preventDefault(); }
       else if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); renderHits(); e.preventDefault(); }
-      else if (e.key === 'Enter' && hits[sel]) location.href = `/${hits[sel].s}/`;
+      else if (e.key === 'Enter' && hits[sel]) location.href = ans && !sel ? CalcAsk.href(ans) : `/${hits[sel].s}/`;
     });
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
   }
@@ -87,6 +89,40 @@
     const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
     if ((e.key === '/' && !typing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) { e.preventDefault(); openSearch(); }
   });
+
+  // ── 2-1. 홈 한 줄 계산: 손을 멈추고 0.7초 뒤·Enter·계산 버튼에서 답한다(입력 도중에는 계산하지 않음). 답은 3D 계산기 액정에도 뜬다
+  const askF = $('ask');
+  if (askF && window.CalcAsk) {
+    const inp = $('ask-in'), box = $('ask-out'), exs = $('ask-ex'); let t = null, last = '', cur = null; // cur: 지금 보여 주는 예문(접속·새로고침마다 새로 만든다)
+    const card = (a, ex) => { const x = INDEX.find((k) => k.s === a.slug), t = ex ? ex.t : a.label;
+      document.dispatchEvent(new CustomEvent('ac:answer', { detail: { value: a.value, label: t, cat: x.c } })); box.dataset.tone = x.t; box.classList.remove('wait');
+      box.dataset.q = ex ? ex.q : ''; box.innerHTML = `${ex && !ex.q.split(/\s+/).every((w) => t.replace(/\s/g, '').includes(w)) ? `<span class="ask-q">${esc(ex.q)}</span>` : ''}<span class="ask-l">${esc(t)}</span><b class="ask-v">${esc(a.value)}</b>${a.sub.length ? `<span class="ask-sub">${a.sub.map(([k, w]) => `<span>${esc(k)} <b>${esc(w)}</b></span>`).join('')}</span>` : ''}${a.assume.length ? `<small>${esc(a.assume.join(', '))} 기준</small>` : ''}<a class="btn" href="${esc(CalcAsk.href(a))}">${a.slug === 'basic' ? '계산기 열기' : '조건 바꿔 보기'}</a>`;
+    };
+    const show = (final) => {
+      clearTimeout(t); const v = inp.value.trim(); if (v === last && !final) return; last = v;
+      const a = CalcAsk.ask(v);
+      if (!v) { if (cur) card(cur.a, cur); return; }
+      if (a) card(a); else {
+        document.dispatchEvent(new CustomEvent('ac:answer', { detail: null }));
+        const words = v.replace(/[\d,.%]+\s*(억|천|백|만|원|년|개월|달)*/g, ' ').trim(), h = CalcSearch.search(INDEX, words || v), hit = words ? h.hits.slice(0, 3) : [];
+        if (!final && !hit.length) return;
+        box.removeAttribute('data-tone'); box.classList.remove('wait');
+        box.innerHTML = hit.length ? `<span class="ask-l">이 계산기에서 숫자를 넣어 보세요</span><span class="ask-hits">${hit.map((k) => `<a href="/${k.s}/">${k.n}</a>`).join('')}</span>` : '<span class="ask-l">금액·금리·기간을 함께 적어 주세요. 예: 3억 4.5% 30년</span>';
+      }
+    };
+    inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => show(false), 700); });
+    // 예문: 주제·금액·기간·말투를 섞어 매번 새로 만든다. 최근에 보여 준 것은 피한다
+    const deal = () => {
+      const seen = store.get('ex-seen', []), pack = CalcAsk.random(9, { seen }); cur = pack[0]; const L = (s) => (window.Lang ? Lang.t(s) : s); inp.placeholder = '예: ' + cur.q;
+      exs.innerHTML = pack.slice(1).map((p) => `<button type="button" data-ask="${esc(p.q)}">${esc(L(p.q))}</button>`).join('') + `<button type="button" class="more" data-more>${qs('template', askF).innerHTML}다른 예문</button>`;
+      const lim = innerWidth < 700 ? 168 : 116, kids = qsa('[data-ask]', exs); while (exs.scrollHeight > lim && kids.length > 3) kids.pop().remove(); // 두 줄까지만
+      store.set('ex-seen', [...pack.map((p) => p.q), ...seen].slice(0, 90)); if (!inp.value.trim()) card(cur.a, cur);
+    };
+    askF.addEventListener('submit', (e) => { e.preventDefault(); if (!inp.value.trim() && cur) inp.value = window.Lang ? Lang.show(cur.q) : cur.q; box.setAttribute('aria-live', 'polite'); show(true); });
+    exs.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; box.setAttribute('aria-live', 'polite'); if (b.dataset.ask) { inp.value = window.Lang ? Lang.show(b.dataset.ask) : b.dataset.ask; show(true); } else { inp.value = ''; last = ''; deal(); qs('[data-more]', exs).focus({ preventScroll: true }); } });
+    deal(); if (inp.value) show(false); addEventListener('ac-lang', deal); // 번역 사전이 준비되면 줄 수를 다시 맞춘다
+    addEventListener('pageshow', (e) => { if (e.persisted) deal(); }); // 뒤로 가기로 돌아와도 새 예문
+  }
 
   // 없는 주소로 들어오면 가장 비슷한 계산기를 추천 (/salry/ → 연봉 실수령액)
   if (page === '404' && window.CalcSearch) {
@@ -115,7 +151,7 @@
     cnav.addEventListener('focusout', (e) => { if (!cnav.contains(e.relatedTarget)) to(cur); });
     addEventListener('resize', () => to(cur, true));
     if (page === 'home' && 'IntersectionObserver' in window) { // 홈: 지금 보고 있는 카테고리를 따라감
-      const io2 = new IntersectionObserver((ents) => ents.forEach((en) => { if (en.isIntersecting) { cur = links.find((a) => a.getAttribute('href') === '/#' + en.target.id) || cur; if (!cnav.matches(':hover')) to(cur); } }), { rootMargin: '-40% 0px -55% 0px' });
+      const io2 = new IntersectionObserver((ents) => ents.forEach((en) => { if (en.isIntersecting) { cur = links.find((a) => a.getAttribute('href') === '/#' + en.target.id) || cur; links.forEach((l) => l.classList.toggle('on', l === cur)); if (!cnav.matches(':hover')) to(cur); } }), { rootMargin: '-40% 0px -55% 0px' });
       qsa('main > .cat[id]').forEach((c) => io2.observe(c));
     }
   }
@@ -123,8 +159,11 @@
   if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
     document.addEventListener('pointermove', (e) => {
       const el = e.target.closest && e.target.closest('.kpi.main, .tile, .calc'); if (!el) return;
-      const r = el.getBoundingClientRect(); el.style.setProperty('--mx', (e.clientX - r.left) + 'px'); el.style.setProperty('--my', (e.clientY - r.top) + 'px');
+      const r = el.getBoundingClientRect(); const fx = (e.clientX - r.left) / r.width - 0.5, fy = (e.clientY - r.top) / r.height - 0.5; if (el.classList.contains('tile')) { el.style.setProperty('--tx', (-fy * 14).toFixed(1) + 'deg'); el.style.setProperty('--ty', (fx * 14).toFixed(1) + 'deg'); }
+      el.style.setProperty('--mx', (e.clientX - r.left) + 'px'); el.style.setProperty('--my', (e.clientY - r.top) + 'px');
     }, { passive: true });
+    // 제목 옆 키캡이 커서 쪽을 바라본다
+    const pic = qs('.narrow .pic'); if (pic && !matchMedia('(prefers-reduced-motion: reduce)').matches) addEventListener('pointermove', (e) => { const r = pic.getBoundingClientRect(); if (r.bottom < 0) return; const c = (v, m) => Math.max(-m, Math.min(m, v)); pic.style.setProperty('--py', c((e.clientX - r.left - r.width / 2) / 22, 26).toFixed(1) + 'deg'); pic.style.setProperty('--px', c(-(e.clientY - r.top - r.height / 2) / 22, 20).toFixed(1) + 'deg'); }, { passive: true });
   }
   // 스크롤 등장(2026-12-18 사용자 지시 "부드러운 애니메이션"): 화면에 들어오는 섹션이 차례로 떠오른다.
   // 처음 스크롤할 때 비로소 숨긴다 — 스크롤하지 않는 검색 로봇·인쇄·전체 화면 캡처에는 처음부터 본문이 다 보인다(2026-12-24).
@@ -154,7 +193,7 @@
     const rec = store.get('recent', []).filter((x) => x !== s); store.set('recent', [s, ...rec].slice(0, 12)); // 넉넉히 저장, 홈에서는 화면 폭에 맞춰 1줄만
   }
   if (page === 'home') {
-    const tileOf = (s) => { const t = qs(`.cat .tile[href="/${s}/"]`); return t ? t.outerHTML : ''; };
+    const tileOf = (s) => { const t = qs(`.cat .rows a[href="/${s}/"]`), c = t && t.closest('.cat'); return t ? `<a class="tile" href="/${s}/" data-tone="${c.dataset.tone}"><span class="tic">${qs('.chipi', c).innerHTML}</span><span class="tt">${t.innerHTML}</span></a>` : ''; };
     const f = favs().filter(tileOf), r = store.get('recent', []).filter(tileOf);
     if (f.length) { $('favs').innerHTML = f.map(tileOf).join(''); $('favs-wrap').hidden = false; }
     if (r.length) { $('recent').innerHTML = r.map(tileOf).join(''); $('recent-wrap').hidden = false; }
@@ -173,6 +212,18 @@
   }
 
   // ── 4. 맨 위로·저장 기록 지우기 ──
+  // 광고: 가까이 왔을 때만 부른다(첫 화면 속도). 안 채워지거나 차단되면 자리를 접고, 광고가 보이는 동안 떠 있는 막대·버튼을 숨겨 광고를 가리지 않는다
+  const ads = qsa('.ad');
+  if (ads.length && 'IntersectionObserver' in window) {
+    const fold = (a) => a.classList.add('off'), vis = new Set();
+    const near = new IntersectionObserver((es) => es.forEach((e) => { if (!e.isIntersecting) return; near.unobserve(e.target); const ins = qs('ins', e.target); if (!ins) return;
+      new MutationObserver(() => { if (ins.dataset.adStatus === 'unfilled') fold(e.target); }).observe(ins, { attributes: true, attributeFilter: ['data-ad-status'] });
+      try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (err) { fold(e.target); }
+      setTimeout(() => { if (!window.adsbygoogle || !window.adsbygoogle.loaded) fold(e.target); }, 6000);
+    }), { rootMargin: '500px 0px' });
+    const seen = new IntersectionObserver((es) => { es.forEach((e) => vis[e.isIntersecting ? 'add' : 'delete'](e.target)); document.body.classList.toggle('ad-on', vis.size > 0); });
+    ads.forEach((a) => { near.observe(a); seen.observe(a); });
+  }
   const top = qs('[data-totop]');
   if (top) { addEventListener('scroll', () => top.classList.toggle('on', scrollY > 600), { passive: true }); top.addEventListener('click', () => scrollTo({ top: 0, behavior: 'smooth' })); }
   qsa('[data-clear-storage]').forEach((b) => b.addEventListener('click', () => {
@@ -192,7 +243,7 @@
     const lab = inp.closest('.f'); const hint = document.createElement('small'); hint.className = 'won'; lab.appendChild(hint);
     const big = inp.dataset.big !== undefined || (Number(inp.value.replace(/[^\d]/g, '')) || 0) >= 1e6; // 빠른 버튼은 큰 금액 칸에만(기본값이 0이 된 뒤로는 빌드가 붙인 data-big 로 판단, 2026-12-19)
     const quick = document.createElement('div'); quick.className = 'quick'; quick.hidden = !big;
-    quick.innerHTML = [['+100만', 1e6], ['+1,000만', 1e7], ['+1억', 1e8], ['0', 0]].map(([t, v]) => `<button type="button" data-add="${v}" aria-label="${t === '0' ? '0 — 금액 지우기' : t + ' 원 더하기'}">${t}</button>`).join('');
+    quick.innerHTML = [['+100만', 1e6], ['+1,000만', 1e7], ['+1억', 1e8], ['지우기', 0]].map(([t, v]) => `<button type="button" data-add="${v}" aria-label="${!v ? '지우기 — 금액을 0으로' : t + ' 원 더하기'}">${t}</button>`).join('');
     lab.appendChild(quick);
     const fmt = () => { const d = inp.value.replace(/[^\d]/g, ''); inp.value = d ? Number(d).toLocaleString('ko-KR') : ''; hint.textContent = Number(d) >= 1e4 ? korean(Number(d)) : ''; };
     inp.addEventListener('input', fmt); fmt();
@@ -264,6 +315,7 @@
   // ── 8. 계산기별 화면 ──
   const METHODS = [['equal-payment', '원리금균등'], ['equal-principal', '원금균등'], ['bullet', '만기일시']];
   const yearly = (rows) => { const ys = []; rows.forEach((r) => { const y = Math.ceil(r.n / 12) - 1; ys[y] = ys[y] || { p: 0, i: 0 }; ys[y].p += r.principal; ys[y].i += r.interest; }); return ys; };
+  const V3 = (...a) => { if (window.View3D) View3D.show(...a); }; let pctQ = 1; // 평면 그림이 없는 결과의 입체
   const run = {
     loan() {
       const P = num('principal'), rate = num('rate') / 100, n = Math.round(num('years') * 12), d = num('delta') / 100; if (!P || !n) { $('out').innerHTML = kpi([['첫 달 상환액', '0원', 'main'], ['총 이자', '0원'], ['총 상환액', '0원']]) + '<p class="note">대출 원금과 기간을 넣으면 계산합니다.</p>'; $('chart').innerHTML = ''; $('tables').innerHTML = ''; return; }
@@ -290,8 +342,8 @@
     },
     prepay() {
       const x = Calc.prepayFee(num('repay'), num('feeRate') / 100, Math.round(num('elapsed')), Math.round(num('feePeriod')));
-      $('out').innerHTML = kpi([['예상 중도상환수수료', won(x.fee), 'main'], ['남은 부과 기간', x.remain + '개월'], ['적용 비율', (x.ratio * 100).toFixed(1) + '%']]) + (x.fee === 0 ? '<p class="note">부과 기간이 지나 수수료가 없습니다.</p>' : '');
-      $('chart').innerHTML = ''; $('tables').innerHTML = '';
+      $('out').innerHTML = kpi([['예상 중도상환수수료', won(x.fee), 'main'], ['남은 부과 기간', x.remain + '개월'], ['적용 비율', (x.ratio * 100).toFixed(1) + '%']]) + (x.fee === 0 && num('repay') ? '<p class="note">부과 기간이 지나 수수료가 없습니다.</p>' : '');
+      if (x.fee > 0) { const st = Math.max(1, Math.ceil(x.remain / 11)), ws = []; for (let w = 0; w < x.remain; w += st) ws.push(w); ws.push(x.remain); Charts.bars($('chart'), { title: '기다리면 줄어드는 수수료', cats: ws.map((w) => (w ? `${w}개월 뒤` : '지금')), series: [{ label: '수수료', color: S.i, values: ws.map((w) => Calc.prepayFee(num('repay'), num('feeRate') / 100, Math.round(num('elapsed')) + w, Math.round(num('feePeriod'))).fee) }] }); } else $('chart').innerHTML = ''; $('tables').innerHTML = '';
     },
     installment() {
       const x = Calc.installment(num('amount'), num('feeRate') / 100, Math.round(num('months'))); if (!x.rows.length) return;
@@ -342,17 +394,17 @@
     severance() {
       const x = Calc.severance(num('wage3m'), num('days3m'), Math.round(num('serviceDays')), num('bonus'), num('leavePay'));
       $('out').innerHTML = kpi([['예상 퇴직금(세전)', won(x.amount), 'main'], ['1일 평균임금', won(x.daily)], ['근속 연수', (num('serviceDays') / 365).toFixed(2) + '년']]) + (x.eligible ? '' : '<p class="note">재직 1년 미만이라 법정 퇴직금 지급 대상이 아닙니다.</p>');
-      $('chart').innerHTML = ''; $('tables').innerHTML = '';
+      const yrs = Math.floor(num('serviceDays') / 365); if (x.eligible && x.amount > 0) { const ys = Array.from({ length: 10 }, (_, i) => Math.max(1, yrs - 4) + i); Charts.bars($('chart'), { title: '근속 연수별 퇴직금 (같은 임금)', cats: ys.map((y) => y + '년'), series: [{ label: '퇴직금', color: S.p, values: ys.map((y) => Calc.severance(num('wage3m'), num('days3m'), y * 365, num('bonus'), num('leavePay')).amount) }] }); } else $('chart').innerHTML = ''; $('tables').innerHTML = '';
     },
     rent() {
       const x = Calc.rentConvert(num('convert'), num('baseRate') / 100);
       $('out').innerHTML = kpi([['월세 상한', won(x.monthly), 'main'], ['적용 전환율', (x.legalRate * 100).toFixed(2) + '%'], ['연간 월세 합계', won(x.yearly)]]) + (x.legalRate >= 0.1 ? '<p class="note">상한 10%가 적용됐습니다.</p>' : '');
-      $('chart').innerHTML = ''; $('tables').innerHTML = '';
+      if (x.monthly > 0) { const ms = [6, 12, 18, 24]; Charts.bars($('chart'), { title: '2년 동안 쌓이는 월세', cats: ms.map((m) => m + '개월'), series: [{ label: '낸 월세', color: S.i, values: ms.map((m) => x.monthly * m) }] }); } else $('chart').innerHTML = ''; $('tables').innerHTML = '';
     },
     area(e) {
       if (e && e.target && e.target.id === 'py') $('m2').value = +Calc.toM2(num('py')).toFixed(2); else $('py').value = +Calc.toPyeong(num('m2')).toFixed(2);
       $('out').innerHTML = kpi([['평', num('py').toLocaleString('ko-KR') + '평', 'main'], ['제곱미터', num('m2').toLocaleString('ko-KR') + '㎡']]);
-      $('chart').innerHTML = '';
+      $('chart').innerHTML = window.Diagram ? Diagram.floor(num('m2')) : '';
       $('tables').innerHTML = table('자주 찾는 전용면적', ['전용면적', '평 환산'], [33, 49, 59, 74, 84, 101, 114, 135].map((m) => [m + '㎡', Calc.toPyeong(m).toFixed(1) + '평']));
     },
     dday() {
@@ -360,7 +412,7 @@
       if (!$('to').value) { const d = new Date(); d.setDate(d.getDate() + 100); $('to').value = d.toISOString().slice(0, 10); }
       const from = $('from').value, to = $('to').value, add = Math.round(num('add')), d = Calc.dday(from, to);
       $('out').innerHTML = kpi([[`${from} → ${to}`, d.diff >= 0 ? `D-${d.diff}` : `D+${-d.diff}`, 'main'], ['기념일 기준', d.diff >= 0 ? d.nth + '일째' : '지난 날짜'], ['날짜 사이', Math.abs(d.diff).toLocaleString('ko-KR') + '일'], [`${add}일 뒤`, Calc.addDays(from, add)], [`${add}일째(시작일 포함)`, Calc.addDays(from, add - 1)]]);
-      $('chart').innerHTML = '';
+      $('chart').innerHTML = ''; V3('days', d.diff, d.diff >= 0 ? `D-${d.diff}` : `D+${-d.diff}`); if (window.View3D) View3D.say(d.diff >= 0 ? `D-${d.diff}` : `D+${-d.diff}`);
       $('tables').innerHTML = table('기념일 미리 보기', ['기념일', '날짜'], [100, 200, 300, 365, 500, 1000].map((k) => [k + '일째', Calc.addDays(from, k - 1)]));
     },
     age() {
@@ -368,27 +420,29 @@
       const [ty] = t.split('-').map(Number), [, bm, bd] = b.split('-').map(Number);
       let next = `${ty}-${String(bm).padStart(2, '0')}-${String(bd).padStart(2, '0')}`; if (Calc.dday(t, next).diff < 0) next = `${ty + 1}-${next.slice(5)}`;
       $('out').innerHTML = kpi([['만 나이', x.man + '세', 'main'], ['연 나이', x.year + '세'], ['세는 나이', x.counting + '세'], ['다음 생일까지', 'D-' + Calc.dday(t, next).diff]]);
-      $('chart').innerHTML = ''; $('tables').innerHTML = '';
+      $('chart').innerHTML = ''; V3('cake', x.man); $('tables').innerHTML = '';
     },
 
     // ── 추가 12종 ──
-    percent() {
+    percent(ev) {
       const n = (v, d = 2) => (isFinite(v) ? (+v.toFixed(d)).toLocaleString('ko-KR', { maximumFractionDigits: d }) : '—');
       const a1 = num('p1a'), b1 = num('p1b'), a2 = num('p2a'), b2 = num('p2b'), a3 = num('p3a'), b3 = num('p3b'), a4 = num('p4a'), b4 = num('p4b');
       const c = Calc.percent.change(a3, b3), r4 = Calc.percent.apply(a4, b4);
-      $('o1').textContent = `${n(a1)}의 ${n(b1)}% = ${n(Calc.percent.of(a1, b1), 4)}`;
-      $('o2').textContent = `${n(a2)}은(는) ${n(b2)}의 ${n(Calc.percent.ratio(a2, b2))}%`;
-      $('o3').textContent = isFinite(c) ? `${c >= 0 ? '+' : '−'}${n(Math.abs(c))}% ${c >= 0 ? '증가' : '감소'} (차이 ${n(b3 - a3)})` : '처음 값이 0이면 계산할 수 없어요';
-      $('o4').textContent = `${n(r4)} (${b4 >= 0 ? '+' : '−'}${n(Math.abs(r4 - a4))})`;
-      // 결과는 각 질문 아래에 바로 표시 (결과 상자 없음)
-      $('chart').innerHTML = ''; $('tables').innerHTML = '';
+      const put = (id, q, a) => { const e = $(id); e.textContent = q ? q + ' ' : ''; const b = document.createElement('b'); b.textContent = a; e.append(b); };
+      put('o1', `${n(a1)}의 ${n(b1)}% =`, n(Calc.percent.of(a1, b1), 4));
+      if (b2) put('o2', `${n(a2)}${/[2459]$/.test(n(a2)) ? '는' : '은'} ${n(b2)}의`, n(Calc.percent.ratio(a2, b2)) + '%'); else $('o2').textContent = 'B(전체)를 넣으면 계산해요';
+      if (isFinite(c)) { put('o3', '', `${c >= 0 ? '+' : '−'}${n(Math.abs(c))}%`); $('o3').append(` ${c >= 0 ? '증가' : '감소'}, 차이 ${n(b3 - a3)}`); } else $('o3').textContent = '처음 값 A를 넣으면 계산해요';
+      put('o4', '', n(r4)); $('o4').append(` ${b4 >= 0 ? '+' : '−'}${n(Math.abs(r4 - a4))}`);
+      // 결과는 각 질문 아래에 바로 표시 (결과 상자 없음). 그림은 마지막으로 만진 질문 하나
+      $('chart').innerHTML = ''; const id = ev && ev.target && /^p[1-4]/.test(ev.target.id || '') ? +ev.target.id[1] : 0, okQ = { 1: a1 && b1 > 0 && b1 <= 500, 2: a2 > 0 && b2 > 0 && a2 / b2 <= 5, 3: a3 > 0 && b3 > 0, 4: a4 > 0 && b4 && r4 >= 0 }; if (id) pctQ = id; if (!okQ[pctQ]) pctQ = [1, 2, 3, 4].find((q) => okQ[q]) || pctQ;
+      if (okQ[pctQ]) { if (pctQ < 3) V3('hundred', pctQ === 1 ? b1 : Calc.percent.ratio(a2, b2), $('o' + pctQ).textContent); else { const [p, q] = pctQ === 3 ? [a3, b3] : [a4, r4]; Charts.bars($('chart'), { title: pctQ === 3 ? '처음 값과 바뀐 값' : '원래 값과 바뀐 값', cats: ['처음', '나중'], series: [{ label: '값', color: S.p, values: [p, q] }], fmt: (v) => n(v) }); } } $('tables').innerHTML = '';
     },
     charcount() {
       const x = Calc.charCount($('text').value), lim = num('limit');
       const left = lim ? lim - x.withSpace : null;
       $('out').innerHTML = kpi([['공백 포함', x.withSpace.toLocaleString('ko-KR') + '자', 'main'], ['공백 제외', x.noSpace.toLocaleString('ko-KR') + '자'], ['단어', x.words.toLocaleString('ko-KR') + '개'], ['줄', x.lines.toLocaleString('ko-KR') + '줄'], ['바이트(UTF-8)', x.utf8.toLocaleString('ko-KR')], ['바이트(한글 2)', x.euckr.toLocaleString('ko-KR')]]) +
         (left === null ? '' : `<p class="note ${left < 0 ? 'over' : ''}">${left >= 0 ? `목표까지 ${left.toLocaleString('ko-KR')}자 남았어요.` : `목표보다 ${(-left).toLocaleString('ko-KR')}자 많아요.`}</p>`);
-      $('chart').innerHTML = ''; $('tables').innerHTML = '';
+      $('chart').innerHTML = ''; V3('paper', x.withSpace, lim); $('tables').innerHTML = '';
     },
     refinance() {
       const x = Calc.refinance(num('balance'), num('curRate') / 100, num('newRate') / 100, Math.round(num('months')), num('feeRate') / 100, Math.round(num('feeRemain')), Math.round(num('feePeriod')), num('newCost'));
@@ -411,12 +465,12 @@
       const x = Calc.avgPrice(rows), now = num('now');
       const pl = now && x.qty ? (now - x.avg) * x.qty : null;
       $('out').innerHTML = kpi([['평균 단가(평단가)', won(x.avg), 'main'], ['총 수량', x.qty.toLocaleString('ko-KR') + '주'], ['총 매입액', won(x.cost)], ...(pl === null ? [] : [['현재가 기준 손익', signed(pl)], ['수익률', ((now / x.avg - 1) * 100).toFixed(2) + '%']])]);
-      $('chart').innerHTML = ''; $('tables').innerHTML = '';
+      const bought = rows.filter((r) => r.price > 0 && r.qty > 0); if (bought.length > 1) { const bs = [...bought.map((r, i) => [`${i + 1}차`, r.price]), ['평균', x.avg], ...(now ? [['현재가', now]] : [])]; Charts.bars($('chart'), { title: '산 가격과 평균 단가', cats: bs.map((b) => b[0]), series: [{ label: '1주 가격', color: S.p, values: bs.map((b) => b[1]) }] }); } else $('chart').innerHTML = ''; $('tables').innerHTML = '';
     },
     caracq() {
       const x = Calc.carAcqTax(num('price'), $('kind').value);
       $('out').innerHTML = kpi([['내야 할 취득세', won(x.pay), 'main'], ['세율', (x.rate * 100) + '%'], ['감면 전 세액', won(x.tax)], ['감면액', won(x.cut)]]) + (x.pay === 0 ? '<p class="note">감면 한도 안이라 취득세가 없습니다.</p>' : '');
-      $('chart').innerHTML = '';
+      if (num('price')) { const k4 = [['승용', 'car'], ['승합·화물', 'van'], ['경차', 'light'], ['전기차', 'ev']]; Charts.bars($('chart'), { title: '차 종류별 취득세 (같은 가격)', cats: k4.map((k) => k[0]), series: [{ label: '낼 세금', color: S.p, values: k4.map((k) => Calc.carAcqTax(num('price'), k[1]).pay) }] }); } else $('chart').innerHTML = '';
       $('tables').innerHTML = table('차 종류별 비교 (같은 가격)', ['차 종류', '세율', '감면', '납부액'], [['승용', 'car'], ['승합·화물', 'van'], ['경차', 'light'], ['전기차', 'ev']].map(([l, k]) => { const y = Calc.carAcqTax(num('price'), k); return { cls: k === $('kind').value ? 'now' : '', cells: [l, y.rate * 100 + '%', won(y.cut), won(y.pay)] }; }));
     },
     salary() {
@@ -463,7 +517,7 @@
       $('out').innerHTML = kpi([['실업급여 총액', won(x.total), 'main'], ['1일 지급액', won(x.daily)], ['받는 일수', x.days + '일'], ['한 달(30일) 기준', won(x.monthly)]]) +
         (x.capped ? '<p class="note">평균임금의 60%가 상한(68,100원)을 넘어 상한액으로 계산했습니다.</p>' : x.floored ? `<p class="note">평균임금의 60%가 하한보다 낮아 하한액(${won(x.lower)})으로 계산했습니다.</p>` : '') +
         (num('years') < 0.5 ? '<p class="note over">가입 기간 180일 미만이면 받을 수 없습니다.</p>' : '');
-      $('chart').innerHTML = '';
+      const ms = []; for (let d = 0; d < x.days; d += 30) ms.push(Math.min(30, x.days - d)); Charts.bars($('chart'), { title: '30일씩 나눠 본 실업급여', cats: ms.map((d, i) => `${i * 30 + 1}~${i * 30 + d}일`), series: [{ label: '실업급여', color: S.p, values: ms.map((d) => d * x.daily) }] });
       $('tables').innerHTML = table('받는 일수 (고용보험법 별표1)', ['가입 기간', '50세 미만', '50세 이상·장애인'], [['1년 미만', 120, 120], ['1~3년', 150, 180], ['3~5년', 180, 210], ['5~10년', 210, 240], ['10년 이상', 240, 270]].map((r) => r.map((c, i) => (i ? c + '일' : c))));
     },
     parental() {
@@ -508,7 +562,7 @@
     vat() {
       const x = Calc.vat(num('amount'), $('mode').value);
       $('out').innerHTML = kpi([[$('mode').value === 'total' ? '공급가액' : '합계금액', won($('mode').value === 'total' ? x.supply : x.total), 'main'], ['공급가액', won(x.supply)], ['부가세(10%)', won(x.tax)], ['합계금액', won(x.total)]]);
-      $('chart').innerHTML = ''; $('tables').innerHTML = '';
+      if (x.total > 0) Charts.bars($('chart'), { title: '합계금액 구성', horizontal: true, cats: ['합계'], series: [{ label: '공급가액', color: S.p, values: [x.supply] }, { label: '부가세', color: S.i, values: [x.tax] }] }); else $('chart').innerHTML = ''; $('tables').innerHTML = '';
     },
     subscription() {
       const owned = $('owned').value === '1'; $('home').disabled = owned;
@@ -543,6 +597,7 @@
         (x.years === 1 ? `<p class="note">1년 차 월 단위 연차 ${x.monthly}일 + 1년 근속 연차 15일을 합쳤습니다. 1년 차 연차를 이미 썼다면 "쓴 연차"에 넣으세요.</p>` : '') +
         (x.years === 0 && x.serviceDays >= 365 ? '<p class="note">1년을 채웠지만, 1년이 지난 다음 날 재직하지 않으면 15일은 생기지 않습니다.</p>' : '') +
         (num('used') > x.cur ? '<p class="note over">쓴 연차가 지금 쓸 수 있는 연차보다 많습니다.</p>' : '');
+      const YS = Array.from({ length: Math.max(10, Math.min(25, x.years + 4)) }, (_, i) => i + 1); Charts.bars($('chart'), { title: '근속 연수별 연차 일수', cats: YS.map((y) => y + '년'), series: [{ label: '다른 해', color: S.g, values: YS.map((y) => (y === x.years ? 0 : Calc.leaveGrant(y))) }, { label: '지금 근속', color: S.i, values: YS.map((y) => (y === x.years ? Calc.leaveGrant(y) : 0)) }], fmt: (v) => v + '일' });
       const NS = [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21], hot = x.years === 0 ? 0 : Math.max(...NS.filter((n) => n <= x.years)); // 지금 근속에 해당하는 줄
       $('tables').innerHTML = table('근속 연수별 연차 일수', ['근속', '연차'], [['1년 미만', '매월 1일 (최대 11일)', 0], ...NS.map((n, i) => [n === 21 ? '21년 이상' : NS[i + 1] - n > 1 ? n + '~' + (NS[i + 1] - 1) + '년' : n + '년', Calc.leaveGrant(n) + '일', n])].map(([a, b, n]) => ({ cls: n === hot ? 'now' : '', cells: [a, b] })));
     },
@@ -555,7 +610,7 @@
         (x.capped ? `<p class="note">요율로 계산한 ${won(x.raw)}이 한도액을 넘어 ${won(x.cap)}을 적용했습니다.</p>` : '') +
         (deal === 'lease' && num('rent') > 0 ? `<p class="note">월세 거래금액 = 보증금 + 월세 × ${num('deposit') + num('rent') * 100 < 5e7 ? '70 (×100 환산이 5천만 원 미만이라)' : '100'}.</p>` : '') +
         (kind === 'other' ? '<p class="note">0.9% 이내에서 협의하는 거래라 최대치로 계산했습니다.</p>' : '') + '<p class="note">파는 사람과 사는 사람(집주인과 세입자)이 각각 이 금액 안에서 냅니다.</p>';
-      $('chart').innerHTML = '';
+      if (x.amount > 0) { const ks = [0.5, 0.75, 1, 1.5, 2], fee = ks.map((q) => { const a = Math.round(x.amount * q); return Calc.brokerage(kind, deal, a, a, 0, $('vat').value === '1').total; }); Charts.bars($('chart'), { title: '거래금액에 따라 달라지는 상한', cats: ks.map((q) => Charts.short(Math.round(x.amount * q))), series: [{ label: '다른 금액', color: S.p, values: fee.map((f, i) => (i === 2 ? 0 : f)) }, { label: '지금 거래', color: S.i, values: fee.map((f, i) => (i === 2 ? x.total : 0)) }] }); } else $('chart').innerHTML = '';
       const rows = Calc.BROKER[deal], lab = (lo, up) => (lo ? Charts.short(lo) + '원 이상' : '') + (up < Infinity ? (lo ? ' ~ ' : '') + Charts.short(up) + '원 미만' : '');
       $('tables').innerHTML = kind !== 'house' ? '' : table('주택 ' + (deal === 'sale' ? '매매' : '임대차') + ' 상한 요율표', ['거래금액', '상한 요율', '한도액'], rows.map(([up, r, cap], i) => { const lo = i ? rows[i - 1][0] : 0; return { cls: x.amount >= lo && x.amount < up ? 'now' : '', cells: [lab(lo, up), +(r * 100).toFixed(1) + '%', cap ? won(cap) : '없음'] }; }));
     },
@@ -673,7 +728,7 @@
       const PREF = { len: ['m', 'mm', 'ft', '자(尺)', 'in'], area: ['평', '㎡', 'ha', 'ft²'], vol: ['L', '㎥(루베)', 'ft³'], force: ['kN', 'tf', 'kgf', 'N'], press: ['kgf/cm²', 'MPa', 'kPa', 'psi'] }[k];
       const top = [...PREF, ...rows.map(([u]) => u)].filter((u, i, a) => u !== from && a.indexOf(u) === i).slice(0, 4);
       $('out').innerHTML = kpi(top.map((u, i) => [u, fmt(rows.find((r) => r[0] === u)[1]), i === 0 ? 'main' : '']));
-      $('chart').innerHTML = '';
+      $('chart').innerHTML = ''; { const g = (u) => (rows.find((r) => r[0] === u) || [0, 0])[1], lb = `${fmt(val)} ${from}`; if (k === 'len') V3('rod', g('m'), '이만한 길이예요', lb); else if (k === 'area') $('chart').innerHTML = window.Diagram ? Diagram.floor(g('㎡')) : ''; else if (k === 'vol') V3('cube', g('㎥(루베)'), '이만한 부피예요', lb, '같은 부피의 정육면체'); else if (k === 'force') V3('cube', g('kgf') / 1000, '물로 바꾸면 이만한 무게예요', lb, '무게가 같은 물(1㎥ = 1,000kg)', true); else V3('rod', g('Pa') / 9806.65, '같은 압력의 물기둥 높이', `${lb} = 물 ${fmt(+(g('Pa') / 9806.65).toPrecision(4))}m`, '물 10m의 압력은 약 98kPa'); }
       $('tables').innerHTML = table(`${fmt(val)} ${from} 환산표`, ['단위', '값'], rows.map(([u, v]) => ({ cls: u === from ? 'now' : '', cells: [u, fmt(v)] })));
     },
     fc() {
@@ -718,42 +773,43 @@
         const t = num('ptotal'), n = Math.max(1, Math.round(num('ppeople')) || 1), u = Number($('punit').value);
         if (!t) return empty(ask);
         const each = Math.ceil(t / n / u - 1e-9) * u;
-        $('out').innerHTML = kpi([['1인당', won(each), 'main'], ['모이는 돈', won(each * n)], ['남는 돈', won(each * n - t)], ['정확히 나누면', (t / n).toLocaleString('ko-KR', { maximumFractionDigits: 1 }) + '원']]);
+        $('out').innerHTML = kpi([['1인당', won(each), 'main'], ['모이는 돈', won(each * n)], ['남는 돈', won(each * n - t)], ['정확히 나누면', (t / n).toLocaleString('ko-KR', { maximumFractionDigits: 1 }) + '원']]); V3('split', n, each);
         $('tables').innerHTML = table('끝자리 단위별 1인당 금액', ['단위', '1인당', '남는 돈'], [1, 10, 100, 1000].map((v) => { const e2 = Math.ceil(t / n / v - 1e-9) * v; return { cls: v === u ? 'now' : '', cells: [v.toLocaleString('ko-KR') + '원', won(e2), won(e2 * n - t)] }; }));
       } else if (mode === 'vat') {
         const t = num('pvat'); if (!t) return empty(ask);
-        const x = Calc.vat(t, 'total');
+        const x = Calc.vat(t, 'total'); Charts.bars($('chart'), { title: '합계금액 구성', horizontal: true, cats: ['합계'], series: [{ label: '공급가액', color: S.p, values: [x.supply] }, { label: '부가세', color: S.i, values: [x.tax] }] });
         $('out').innerHTML = kpi([['공급가액', won(x.supply), 'main'], ['부가세 10%', won(x.tax)], ['합계', won(x.total)]]) + '<p class="note">공급가액 = 합계 ÷ 1.1 (원 미만 반올림) — <a href="/vat/">부가세 계산기</a>와 같은 방식입니다.</p>';
       } else if (mode === 'discount') {
         const p = num('pprice'), r = Math.min(100, Math.max(0, num('prate'))); if (!p) return empty(ask);
-        const sale = Math.round(p * (1 - r / 100));
+        const sale = Math.round(p * (1 - r / 100)); Charts.bars($('chart'), { title: '원래 가격 구성', horizontal: true, cats: ['가격'], series: [{ label: '할인가', color: S.p, values: [sale] }, { label: '깎이는 금액', color: S.i, values: [p - sale] }] });
         $('out').innerHTML = kpi([['할인가', won(sale), 'main'], ['할인 금액', won(p - sale)], ['원래 가격', won(p)], ['할인율', nf(r, 1) + '%']]) + (r ? '' : '<p class="note">할인율을 찾지 못했으면 직접 넣어 주세요.</p>');
         $('tables').innerHTML = table('할인율별 가격', ['할인율', '할인가', '할인 금액'], [10, 20, 30, 40, 50, 70].map((v) => ({ cls: v === r ? 'now' : '', cells: [v + '%', won(Math.round(p * (1 - v / 100))), won(p - Math.round(p * (1 - v / 100)))] })));
       } else if (mode === 'elec') {
         const k = Math.max(0, num('pkwh')); if (!k) return empty('전기요금 고지서나 한전ON 화면을 첨부하면 사용량(kWh)을 찾아 넣어 드립니다. 직접 입력해도 됩니다.');
-        const x = Calc.electricity(k, $('pseason').value === 'summer', 9, 5);
+        const x = Calc.electricity(k, $('pseason').value === 'summer', 9, 5); Charts.bars($('chart'), { title: '전기요금 구성', horizontal: true, cats: ['기본요금', '전력량요금', '그 밖'], series: [{ label: '금액', color: S.p, values: [x.basic, x.energy, Math.max(0, x.total - x.basic - x.energy)] }], fmt: (v) => won(v) });
         $('out').innerHTML = kpi([['청구 예상액', won(x.total), 'main'], ['기본요금', won(x.basic)], ['전력량요금', won(x.energy)], ['누진 단계', x.step + '단계']]) + '<p class="note">주택용 저압 기준, 기후환경요금 kWh당 9원·연료비조정 +5원으로 계산했습니다. 단가를 바꾸려면 <a href="/electricity/">전기요금 계산기</a>에서 하세요.</p>';
       } else if (mode === 'fc') {
         const p = Calc.parseBP($('pbp').value); if (!p) return empty('이적시장 화면을 첨부하면 판매 금액을 찾아 넣어 드립니다. 직접 입력해도 됩니다.');
-        const x = Calc.fcFee([{ price: p }], $('ppc').checked, $('ptop').checked);
+        const x = Calc.fcFee([{ price: p }], $('ppc').checked, $('ptop').checked); Charts.bars($('chart'), { title: '판매 금액이 나뉘는 모습', horizontal: true, cats: ['판매 금액'], series: [{ label: '받는 BP', color: S.p, values: [Number(x.receive)] }, { label: '최종 수수료', color: S.i, values: [Number(x.final)] }], fmt: (v) => K(BigInt(Math.round(v))) });
         $('out').innerHTML = kpi([['받는 BP', K(x.receive) + ' BP', 'main'], ['최종 수수료', '−' + K(x.final)], [`할인 ${x.N}%`, '+' + K(x.disc)]]) + '<p class="note">쿠폰·선수별 쿠폰 계산은 <a href="/fc-transfer/">FC 온라인 이적시장 수수료 계산기</a>에서 할 수 있습니다.</p>';
       } else if (mode === 'text') {
         const t = $('ptext').value; if (!t.trim()) return empty('글이 담긴 이미지(캡처)를 첨부하면 글을 읽어 글자 수를 셉니다.');
-        const x = Calc.charCount(t);
+        const x = Calc.charCount(t); V3('paper', x.withSpace, 0);
         $('out').innerHTML = kpi([['공백 포함', x.withSpace.toLocaleString('ko-KR') + '자', 'main'], ['공백 제외', x.noSpace.toLocaleString('ko-KR') + '자'], ['줄 수', x.lines + '줄'], ['단어 수', x.words + '개'], ['바이트 (한글 2)', x.euckr.toLocaleString('ko-KR')]]) + '<p class="note">글자 인식은 띄어쓰기를 틀리기 쉬워 "공백 제외"가 더 정확합니다. 읽은 글은 칸에서 고칠 수 있습니다.</p>';
       } else if (mode === 'dday') {
         const d = $('pdate').value; if (!d) return empty('날짜가 보이는 이미지(유통기한·예약·공연 티켓 등)를 첨부하면 날짜를 찾아 넣어 드립니다.');
-        const x = Calc.dday(today(), d), dd = x.diff;
+        const x = Calc.dday(today(), d), dd = x.diff; V3('days', dd, dd >= 0 ? `D-${dd}` : `D+${-dd}`);
         $('out').innerHTML = kpi([[dd > 0 ? '남은 날' : dd < 0 ? '지난 날' : '오늘', dd > 0 ? 'D-' + dd : dd < 0 ? 'D+' + -dd : 'D-Day', 'main'], ['날짜', d], ['오늘', today()]]);
       } else {
         const r = P ? P.measure(mode === 'slope' ? 'slope' : ref, ref === 'line' ? [num('prl')] : [num('prw'), num('prh')]) : { msg: '이미지를 첨부해 주세요.' };
         if (!r.ok) return empty(r.msg);
         if (mode === 'slope') {
-          const y = Calc.slope(r.g, 0);
+          const y = Calc.slope(r.g, 0); if (window.Diagram && r.g > 0 && r.g <= 20) $('chart').innerHTML = Diagram.slope(r.g, 0);
           $('out').innerHTML = kpi([['경사 각도', nf(y.deg) + '°', 'main'], ['경사 퍼센트', nf(y.pct) + '%'], ['비율', r.g > 0 ? '1 : ' + nf(y.n) : '수평'], ['지붕 물매', nf(y.chi) + '치']]) + '<p class="note">이미지 가로선 기준입니다. 카메라를 수평으로 두고 옆에서(정면으로) 찍어야 정확합니다. 기준 확인은 <a href="/slope/">경사도·구배 계산기</a>에서 하세요.</p>';
           return;
         }
         $('out').innerHTML = (r.area != null ? kpi([['면적', nf(r.area) + '㎡', 'main'], ['평', nf(r.area / Calc.PY) + '평'], ['둘레', nf(r.perim) + 'm'], ['꼭짓점', r.sides.length + '개']]) : kpi([['길이', nf(r.len, 3) + 'm', 'main'], ['cm', nf(r.len * 100, 1) + 'cm']])) + (r.note ? `<p class="note">${r.note}</p>` : '');
+        if (r.area > 0) $('chart').innerHTML = window.Diagram ? Diagram.floor(r.area) : ''; else if (r.len > 0) V3('rod', r.len, '이만한 길이예요', nf(r.len, 3) + 'm');
         if (r.sides.length > 1) $('tables').innerHTML = table('변 길이', ['변', '길이'], r.sides.map((v, i) => [`${i + 1}번 → ${i + 2 > r.sides.length ? 1 : i + 2}번 점`, nf(v, 3) + 'm']));
       }
     },
@@ -832,11 +888,52 @@
     const k = qs('.kpi.main', out), b = k && qs('b', k);
     if (b && countOne(k, b, numOf(prev[(qs('span', k) || {}).textContent]))) { k.classList.remove('shine'); void k.offsetWidth; k.classList.add('shine'); }
   };
+  // 빈 계산기(기본값 0)에서 결과 모습을 미리 보는 버튼 — 사용자가 누를 때만 숫자를 채운다(2026-12-19 지시: 미리 입력된 숫자 없음)
+  const exFields = fields.filter((e) => e.dataset.ex !== undefined); let exBox = null;
+  if (exFields.length && kind && run[kind] && $('chart') && kind !== 'photo') {
+    exBox = document.createElement('div'); exBox.className = 'ex'; exBox.hidden = true;
+    exBox.innerHTML = '<p>숫자를 넣으면 결과를 입체로 보여 드려요.</p><button type="button" class="btn">예시 숫자로 먼저 보기</button>'; $('chart').before(exBox);
+    qs('button', exBox).addEventListener('click', () => { const before = snapshot(); apply(Object.fromEntries(exFields.map((f) => [f.id, f.dataset.ex]))); rerender(); $('chart').parentElement.scrollIntoView({ block: 'center', behavior: RM.matches ? 'auto' : 'smooth' }); toast('예시 숫자를 넣었어요', () => { apply(before); rerender(); }); });
+  }
+  // ── 9-1. 조절 막대: 금리·기간을 밀면 결과와 입체 그래프가 바로 따라온다 [최소, 최대, 간격]
+  const SL = { loan: { rate: [0, 12, 0.1], years: [1, 40, 1] }, savings: { rate: [0, 10, 0.1], months: [1, 60, 1] }, compound: { rate: [0, 15, 0.1], years: [1, 40, 1] }, carloan: { rate: [0, 15, 0.1], months: [6, 84, 6] }, installment: { feeRate: [0, 20, 0.1], months: [2, 36, 1] }, goal: { years: [1, 30, 1], rate: [0, 12, 0.1] }, military: { rate: [0, 10, 0.1] }, rent: { baseRate: [0, 6, 0.25] }, refinance: { curRate: [0, 12, 0.05], newRate: [0, 12, 0.05] }, prepay: { elapsed: [0, 60, 1] }, wage: { hours: [1, 12, 0.5], days: [1, 7, 1] } }[kind] || {};
+  let quick = false; const sliders = [];
+  Object.entries(SL).forEach(([id, [mn, mx, st]]) => {
+    const inp = $(id), f = inp && inp.closest('.f'); if (!f) return; const r = document.createElement('input'); r.type = 'range'; r.className = 'sl'; r.min = mn; r.max = mx; r.step = st; r.dataset.for = id; r.setAttribute('aria-label', (qs('.fl', f) || {}).textContent + ' 조절 막대');
+    (qs('.fi', f) || inp).after(r); let tm = 0;
+    const sync = () => { const v = num(id); r.value = v; r.style.setProperty('--p', ((Math.min(mx, Math.max(mn, v)) - mn) / (mx - mn) * 100).toFixed(1) + '%'); r.setAttribute('aria-valuetext', inp.value + (qs('em', f) ? qs('em', f).textContent : '')); };
+    const go = () => { tm = 0; quick = true; inp.dispatchEvent(new Event('input', { bubbles: true })); quick = false; };
+    r.addEventListener('input', (e) => { e.stopPropagation(); inp.value = +Number(r.value).toFixed(2); sync(); if (!tm) tm = setTimeout(go, 50); });
+    sliders.push(sync);
+  });
+  // ── 9-2. 결과 비교: 지금 결과를 담아 두면, 조건을 바꿀 때마다 차이를 보여 준다
+  // PC: 입력 칸은 왼쪽에 붙어 있고(화면보다 짧을 때만) 오른쪽에 결과·입체 그래프가 이어진다 → 막대를 밀면서 바로 본다
+  const side = calcEl && qs('.inputs', calcEl), rs = calcEl && qs('.results', calcEl);
+  if (side && rs && kind !== 'photo') { calcEl.classList.add('split'); const fitSide = () => side.classList.toggle('stick', side.firstElementChild && [...side.children].reduce((a, c) => a + c.offsetHeight + 16, 0) < innerHeight - (topEl ? topEl.offsetHeight : 0) - 40); fitSide(); addEventListener('resize', fitSide); if ('ResizeObserver' in window) new ResizeObserver(fitSide).observe(side.firstElementChild); }
+  let pin = null; const pinBtn = qs('[data-pin]'), key = (t) => t.replace(/\d[\d,.]*/g, '#');
+  const inputsNow = () => saved.filter((e) => e.type !== 'hidden' && e.closest('.f') && e.offsetParent).map((e) => { const f = e.closest('.f'), u = qs('em', f); return [e.id, (qs('.fl', f) || {}).textContent || '', e.tagName === 'SELECT' ? e.options[e.selectedIndex].text : e.type === 'checkbox' ? (e.checked ? '예' : '아니요') : e.value + (u ? u.textContent : '')]; });
+  const kpisNow = () => qsa('#out .kpi').map((k) => [qs('span', k).textContent, qs('b:not(.count)', k).textContent]);
+  const PURE = /^[+−-]?[\d,.]+\s*(원|%|년|개월|일|평|㎡|세|시간|점|배|주)?$/, toN = (t) => Number(t.replace(/−/g, '-').replace(/[^\d.-]/g, ''));
+  const drawPin = () => {
+    let el = $('pin'); if (!pin) { if (el) el.remove(); return; } if (!el) { el = document.createElement('section'); el.id = 'pin'; el.className = 'pin'; el.setAttribute('aria-label', '결과 비교'); $('out').after(el); }
+    const was = Object.fromEntries(pin.inputs.map(([id, , v]) => [id, v])), diff = inputsNow().filter(([id, , v]) => was[id] !== undefined && was[id] !== v);
+    const now = kpisNow(), rows = pin.kpis.map(([l, v]) => { const n = now.find(([m]) => key(m) === key(l)); if (!n) return null; let d = '—'; if (PURE.test(v) && PURE.test(n[1])) { const g = toN(n[1]) - toN(v), u = (n[1].match(/[^\d,.\s]+$/) || [''])[0]; d = g ? (g > 0 ? '+' : '−') + Math.abs(+g.toFixed(2)).toLocaleString('ko-KR') + (u === '%' ? '%p' : u) : '같음'; } return { l, v, n: n[1], d }; }).filter(Boolean);
+    el.innerHTML = `<div class="pin-h"><h2>담아 둔 결과와 비교</h2><button type="button" class="linkbtn" data-unpin>비교 끝내기</button></div><p class="pin-c">${diff.length ? diff.map(([id, l, v]) => `<span>${esc(l)} <b>${esc(was[id])} → ${esc(v)}</b></span>`).join('') : '조건을 바꾸면 여기에서 차이를 보여 드려요.'}</p><table><thead><tr><th scope="col">항목</th><th scope="col">담아 둔 값</th><th scope="col">지금</th><th scope="col">차이</th></tr></thead><tbody>${rows.map((r) => `<tr><th scope="row">${esc(r.l)}</th><td>${esc(r.v)}</td><td>${esc(r.n)}</td><td class="pin-d">${esc(r.d)}</td></tr>`).join('')}</tbody></table>`;
+  };
+  if (pinBtn) {
+    const unpin = () => { const old = pin; pin = null; drawPin(); toast('비교를 끝냈어요', () => { pin = old; drawPin(); }); };
+    pinBtn.addEventListener('click', () => { pin = { kpis: kpisNow(), inputs: inputsNow() }; if (!pin.kpis.length) { pin = null; toast('숫자를 먼저 넣어 주세요'); return; } drawPin(); toast('지금 결과를 담았어요. 조건을 바꿔 보세요'); $('pin').scrollIntoView({ block: 'center', behavior: RM.matches ? 'auto' : 'smooth' }); });
+    calcEl.addEventListener('click', (e) => { if (e.target.closest('[data-unpin]')) unpin(); });
+  }
   function rerender(e) {
     if (!kind || !run[kind]) return;
     const prevKpi = kpiTexts();
+    if (window.View3D) View3D.begin();
     try { run[kind](e); } catch (err) { console.error(err); }
-    try { motion(prevKpi); } catch (err) { console.error(err); }
+    if (window.View3D) View3D.end(quick);
+    sliders.forEach((f) => f()); if (pin) drawPin(); if (quick) announce();
+    if (exBox) exBox.hidden = !exFields.every((f) => val(f) === '0') || !!(window.View3D && View3D.has());
+    if (!quick || firstRender) try { motion(prevKpi); } catch (err) { console.error(err); }
     clearTimeout(saveT); saveT = setTimeout(() => store.set(SKEY, snapshot()), 400);
     clearTimeout(annT); annT = setTimeout(announce, 600);
   }
@@ -884,18 +981,23 @@
     const H = () => store.get('hist-' + kind, []);
     const drawHist = () => { hist.innerHTML = H().map((h) => `<li><button type="button" data-v="${h.r}"><small>${h.e} =</small>${Number(h.r).toLocaleString('ko-KR', { maximumFractionDigits: 10 })}</button></li>`).join(''); };
     const fmt = (v) => (Math.abs(v) >= 1e15 || (Math.abs(v) < 1e-9 && v !== 0) ? v.toExponential(8) : v.toLocaleString('ko-KR', { maximumFractionDigits: 10 }));
-    const preview = () => { err.textContent = ''; if (!ex.value) { out.textContent = '0'; return; } try { const v = Calc.evaluate(ex.value.replace(/Ans/g, '(' + ans + ')'), angle); out.textContent = fmt(v); } catch (e) { /* 입력 중 */ } };
+    const preview = () => { preview0(); if (window.View3D) View3D.say(out.textContent); };
+    const acK = kind === 'basic' && qs('.keys.basic .k[data-k="AC"]'), ac = () => { if (!acK) return; const d = !!ex.value && !justEval; acK.dataset.k = d ? '⌫' : 'AC'; acK.textContent = d ? '⌫' : 'AC'; acK.setAttribute('aria-label', d ? '지우기' : 'AC 전체 지우기'); };
+    if (acK) { let t = 0; const stop = () => clearTimeout(t); acK.addEventListener('pointerdown', () => { stop(); t = setTimeout(() => { ex.value = ''; preview(); }, 480); }); ['pointerup', 'pointerleave', 'pointercancel'].forEach((n) => acK.addEventListener(n, stop)); }
+    const preview0 = () => { ac(); err.textContent = ''; if (!ex.value) { out.textContent = '0'; return; } try { const v = Calc.evaluate(ex.value.replace(/Ans/g, '(' + ans + ')'), angle); out.textContent = fmt(v); } catch (e) { /* 입력 중 */ } };
+    const show3d = (v, src) => { if (!window.View3D) return; View3D.begin(); const f = kind === 'scientific' && src && src.match(/^(sin|cos|tan|ln|log|√)\(([\d.]+)\)?$/); if (f) View3D.show('curve', f[1], Number(f[2]), angle === 'deg'); View3D.end(); };
+    const lcd = () => { if (window.View3D) View3D.say(out.textContent); };
     const insert = (t) => { if (justEval && /^[\d.(πe√]|^sin|^cos|^tan|^ln|^log/.test(t)) ex.value = ''; justEval = false; const s = ex.selectionStart ?? ex.value.length, en = ex.selectionEnd ?? ex.value.length; ex.value = ex.value.slice(0, s) + t + ex.value.slice(en); const p = s + t.length; ex.setSelectionRange(p, p); preview(); };
     const equals = () => {
       if (!ex.value) return;
-      try { const v = Calc.evaluate(ex.value.replace(/Ans/g, '(' + ans + ')'), angle); out.textContent = fmt(v); store.set('hist-' + kind, [{ e: ex.value, r: v }, ...H()].slice(0, 50)); ans = v; drawHist(); ex.value = String(v); justEval = true; const s = $('sr-status'); if (s) s.textContent = '결과 ' + fmt(v); }
+      try { const v = Calc.evaluate(ex.value.replace(/Ans/g, '(' + ans + ')'), angle); out.textContent = fmt(v); lcd(); show3d(v, ex.value); store.set('hist-' + kind, [{ e: ex.value, r: v }, ...H()].slice(0, 50)); ans = v; drawHist(); ex.value = String(v); justEval = true; ac(); const s = $('sr-status'); if (s) s.textContent = '결과 ' + fmt(v); }
       catch (e) { err.textContent = e.message; }
     };
     const KEYMAP = { '×': '×', '÷': '÷', '−': '−', '+': '+', '%': '%', '.': '.', '(': '(', ')': ')', 'π': 'π', 'e': 'e', '√': '√(', 'sin': 'sin(', 'cos': 'cos(', 'tan': 'tan(', 'ln': 'ln(', 'log': 'log(', 'x²': '^2', 'xʸ': '^', 'n!': '!', 'Ans': 'Ans' };
     document.addEventListener('click', (e) => {
-      const b = e.target.closest('.k'); if (!b) return; const k = b.dataset.k;
+      const b = e.target.closest('.k'); if (!b) return; const k = b.dataset.k; if (!k) return; if (window.View3D) View3D.press(qsa('.k').indexOf(b));
       if (/^\d$/.test(k)) insert(k);
-      else if (k === 'AC') { ex.value = ''; out.textContent = '0'; err.textContent = ''; }
+      else if (k === 'AC') { ex.value = ''; preview(); show3d(0); }
       else if (k === '⌫') { ex.value = ex.value.slice(0, -1); preview(); }
       else if (k === '=') equals();
       else if (k === '±') { ex.value = ex.value.startsWith('-(') && ex.value.endsWith(')') ? ex.value.slice(2, -1) : ex.value ? `-(${ex.value})` : '-'; preview(); }
@@ -904,6 +1006,8 @@
       else if (KEYMAP[k]) insert(KEYMAP[k]);
       if (!matchMedia('(pointer: coarse)').matches) ex.focus();
     });
+    const VK = { Enter: '=', '=': '=', Backspace: '⌫', Escape: 'AC', '*': '×', '/': '÷', '-': '−' };
+    document.addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey || $('search').open) return; const b = qsa('.k').find((x) => x.dataset.k === (VK[e.key] || e.key)); if (b) { if (window.View3D) View3D.press(qsa('.k').indexOf(b)); b.classList.add('down'); setTimeout(() => b.classList.remove('down'), 120); } });
     ex.addEventListener('input', () => { justEval = false; preview(); });
     ex.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === '=') { e.preventDefault(); equals(); } if (e.key === 'Escape') { ex.value = ''; preview(); } });
     document.addEventListener('keydown', (e) => { if (document.activeElement === ex || document.activeElement.tagName === 'INPUT' || $('search').open) return; if (/^[\d+\-*/().%^]$/.test(e.key)) { ex.focus(); } });
@@ -913,6 +1017,7 @@
       const ol = $('history'), go = () => { store.del('hist-' + kind); drawHist(); toast('계산 기록을 지웠어요', () => { store.set('hist-' + kind, old); drawHist(); }); };
       if (ol && !RM.matches) { qsa('li', ol).forEach((li, i) => { li.style.animationDelay = i * 30 + 'ms'; li.classList.add('leave'); }); setTimeout(go, 260); } else go();
     }));
-    drawHist(); preview();
+    const q0 = new URLSearchParams(location.search).get('e'); if (q0 && /^[\d.+×÷^()−-]{1,60}$/.test(q0)) ex.value = q0; // 홈 한 줄 계산에서 넘어온 식
+    drawHist(); preview(); show3d(0);
   }
 })();

@@ -160,5 +160,17 @@
     return render(it, '종단면 — 가로는 측점 간 거리, 세로는 단면적(보기 좋게 세로 배율 조정). 색칠한 넓이가 토공량', { h: 320 });
   }
 
-  root.Diagram = { shape, solid, concrete, trucks, rebars, wall, slope, stairs, earth };
+  // ── 넓이: 한 평(1.818m × 1.818m) 바닥판을 깐 모습. 넓으면 판 한 장이 10평·100평 ──
+  function tiles(m2) {
+    const py = m2 / (400 / 121); if (!(py > 0.05)) return null; const unit = [1, 10, 100, 1000].find((u) => py / u <= 144); if (!unit) return null;
+    const n = py / unit, full = Math.floor(n + 1e-6), part = n - full, cells = Array(full).fill(1); if (part > 0.02) cells.push(part);
+    return { cols: Math.max(1, Math.ceil(Math.sqrt(cells.length * 1.3))), cells, unit, s: Math.sqrt((400 / 121) * unit) };
+  }
+  function floor(m2) {
+    const f = tiles(m2); if (!f) return ''; const { cols, cells, s, unit } = f, it = cells.map((q, i) => { const x = (i % cols) * s, y = -Math.floor(i / cols) * s; return { poly: [[x, y], [x + s * q, y], [x + s * q, y - s], [x, y - s]] }; }), w = Math.min(cols, cells.length) * s;
+    it.push({ dim: [[0, -Math.ceil(cells.length / cols) * s], [Math.min(cols, cells.length) * s, -Math.ceil(cells.length / cols) * s]], label: `${nf(w, 1)}m`, off: 18 });
+    return render(it, `바닥판 1장 = ${unit}평 — ${nf(m2 / (400 / 121), 1)}평`);
+  }
+
+  root.Diagram = { tiles, floor, shape, solid, concrete, trucks, rebars, wall, slope, stairs, earth };
 })(this);
