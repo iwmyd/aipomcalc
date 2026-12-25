@@ -314,3 +314,9 @@ html.rg:not([data-theme="dark"]) .il .bead { box-shadow: inset 0 0 0 max(1px, .0
 @media (max-width: 1099px) { .ask-out.ask-out:not(.wait) { align-content: start; padding-top: 28px; } }
 @media (min-width: 1100px) { .t-head.t-head { margin-bottom: 26px; } .t-dial.t-dial { width: min(100%, 560px, calc(100dvh - 180px)); } }
 .b-empty p, .note, .b-scan-hint { text-wrap: balance; }
+/* 광고 자리: 유리판 안의 얇은 띠. 크기를 미리 잡아 화면이 밀리지 않고, 못 받은 자리는 통째로 사라진다 */
+.ad.ad { width: fit-content; max-width: 100%; margin: 22px auto; padding: 10px 20px 20px; } .ad.off { display: none; }
+.ad .ad-l { margin: 0 0 6px; color: var(--ink); font-size: .8125rem; } .ad .ad-box { min-height: 0; } .ad .ad-box ins, .ad .ad-fake { display: grid; place-items: center; width: 728px; max-width: 100%; height: 90px; } .ad .ad-box ins { display: block; }
+.ad-preview .ad-box { border: 0; } .ad .ad-fake { border-radius: 10px; background: #fff; color: #4a5361; font-style: normal; font-weight: 600; }
+@media (max-width: 819px) { .ad.ad { padding: 8px 14px 16px; } .ad .ad-box ins, .ad .ad-fake { width: 320px; height: 100px; } .ad:is([data-ad$="-end"]) :is(ins, .ad-fake) { width: 300px; height: 250px; } }
+@media (max-width: 819px) { .ad.ad { padding-inline: 8px; } .ad.ad[data-ad^="guide"] { max-width: none; margin-inline: auto; width: calc(100% + 24px); translate: -12px 0; } .ad .ad-box { overflow: visible; } }

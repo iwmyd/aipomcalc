@@ -66,6 +66,13 @@
     bg.addEventListener('input', () => { bo.textContent = bg.value + '%'; put('ac-bg', bg.value === '100' ? '' : bg.value); paint(); });
     L.addEventListener('change', (e) => { const n = e.target.name; if (n === 'scene') put('ac-scene', e.target.value); else if (n === 'mode') put('ac-theme', e.target.value); else if (n === 'geo' && e.target.value === 'kr') put('ac-geo', ''); else return; paint(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) paint(); });
+    /* 소리(기본 꺼짐): 켠 사람에게만 sound.js 를 내려받는다 */
+    const fx = L.querySelector('[name="fx"]'), bm = L.querySelector('[name="bgm"]'), vr = $('#look-vol'), vb = $('#look-v'), vo = vb.querySelector('output'); let sj = null;
+    const snd = () => sj || (sj = new Promise((ok, no) => { const s = document.createElement('script'); s.src = L.dataset.sound; s.onload = ok; s.onerror = () => { sj = null; no(); }; document.head.append(s); }));
+    const ss = () => { fx.checked = !!g0('ac-fx'); bm.checked = !!g0('ac-bgm'); vr.value = g0('ac-vol') || 60; vo.textContent = vr.value + '%'; vb.hidden = !fx.checked && !bm.checked; }; ss();
+    [fx, bm].forEach((i) => i.addEventListener('change', () => { put(i === fx ? 'ac-fx' : 'ac-bgm', i.checked ? '1' : ''); ss(); snd().then(() => { Sound.sync(); if (i === fx && i.checked) Sound.test(); }, () => {}); }));
+    vr.addEventListener('input', () => { put('ac-vol', vr.value); vo.textContent = vr.value + '%'; snd().then(() => Sound.sync(), () => {}); }); vr.addEventListener('change', () => snd().then(() => { if (fx.checked) Sound.test(); }, () => {}));
+    if (g0('ac-fx') || g0('ac-bgm')) snd().catch(() => {});
   }
 
   /* 휴대폰 글자판이 뜨면 아래 탭을 치운다 */
