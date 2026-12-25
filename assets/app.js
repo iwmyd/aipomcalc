@@ -245,7 +245,7 @@
     ads.forEach((a) => { near.observe(a); seen.observe(a); });
   }
   const top = qs('[data-totop]');
-  if (top) { addEventListener('scroll', () => top.classList.toggle('on', scrollY > 600), { passive: true }); top.addEventListener('click', () => scrollTo({ top: 0, behavior: 'smooth' })); }
+  if (top) { addEventListener('scroll', () => top.classList.toggle('on', scrollY > 600), { passive: true }); top.addEventListener('click', () => { scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); const m = qs('main'); if (m) { m.tabIndex = -1; m.style.outline = 'none'; m.focus({ preventScroll: true }); } }); }
   qsa('[data-clear-storage]').forEach((b) => b.addEventListener('click', () => {
     if (!confirm('이 기기에 저장된 즐겨찾기·최근 사용·입력값·계산 기록을 모두 지울까요?')) return;
     try { Object.keys(localStorage).filter((k) => k.startsWith('ac-')).forEach((k) => localStorage.removeItem(k)); } catch (e) {}

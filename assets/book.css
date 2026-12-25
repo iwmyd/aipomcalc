@@ -1,5 +1,5 @@
 /* 가계부(/book/) */
-body[data-page="book"] .foot, body[data-page="book"] .totop { display: none; }
+body[data-page="book"] .foot { display: none; }
 .b-shot .gi { width: 32px; height: 32px; margin: 0 6px; } .b-drop .gi { width: 44px; height: 44px; }
 @media (min-width: 1100px) { main.book, main.daily { padding-top: 40px; } }
 .book { padding-top: 14px; padding-bottom: 40px; font-variant-numeric: tabular-nums; } .book button { font-family: var(--sans); cursor: pointer; }
