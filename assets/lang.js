@@ -53,5 +53,5 @@
   if (code === 'ko') return;
   if (/[?&]lang=/.test(location.search) && get('ac-lang') !== code) { try { localStorage.setItem('ac-lang', code); } catch (e) { /* 저장 불가 */ } }
   R.lang = code === 'zh' ? 'zh-Hans' : code; const V = VER, g = /^\/(guide|loan-)/.test(location.pathname), one = (n) => fetch(`/assets/lang/${n}.json?v=${V[n]}`).then((r) => { if (!r.ok) throw r.status; return r.json(); });
-  Promise.all([one(code), g ? one(code + '-g').catch(() => ({})) : {}]).then(([a, b]) => { dict = { ...a, ...b }; words = (a.$ask || []).map(([x, y]) => [new RegExp(x, 'gi'), y]); start(); free(); }).catch(() => free());
+  Promise.all([one(code), g ? one(code + '-g').catch(() => ({})) : {}]).then(([a, b]) => { dict = { ...a, ...b }; words = (a.$ask || []).map(([x, y]) => [new RegExp(x, 'gi'), y]); start(); free(); if (navigator.serviceWorker) navigator.serviceWorker.ready.then((r) => r.active && r.active.postMessage({ lang: [`/assets/lang/${code}.json?v=${V[code]}`] })).catch(() => {}); }).catch(() => free());
 })();
