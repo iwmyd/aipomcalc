@@ -271,7 +271,7 @@ body[data-page="app"] .tpill { top: calc(10px + env(safe-area-inset-top)); botto
 
 /* 2026-12-25 디자인 검토 반영 */
 /* 밝은 화면: 물 위에 옅은 안개를 깔아 유리 안팎의 밝기 차이를 줄인다(유리는 같은 식으로 꺾어 보여 준다) */
-:root { --haze: .15; } .scene > i { position: absolute; inset: 0; z-index: 2; background: linear-gradient(rgb(218 231 241 / 0) 30%, rgb(218 231 241 / var(--haze)) 62%); } :root[data-theme="dark"] .scene > i { display: none; }
+:root { --haze: .2; } .scene > i { position: absolute; inset: 0; z-index: 2; background: linear-gradient(rgb(218 231 241 / 0) 30%, rgb(218 231 241 / var(--haze)) 62%); } :root[data-theme="dark"] .scene > i { display: none; }
 /* 아래 탭 뒤: 내용이 탭에 닿기 전에 호수로 사라진다 → 탭이 비추는 풍경이 실제 뒤 모습과 같다 */
 .scene.dock { z-index: 28; -webkit-mask-image: linear-gradient(to top, #000 calc(66px + env(safe-area-inset-bottom)), transparent calc(122px + env(safe-area-inset-bottom))); mask-image: linear-gradient(to top, #000 calc(66px + env(safe-area-inset-bottom)), transparent calc(122px + env(safe-area-inset-bottom))); view-transition-name: none; } @media (min-width: 1100px) { .scene.dock { display: none; } } body:has(> .world) .scene.dock, body:not(:has(.tabs)) .scene.dock { display: none; }
 /* 밤: 지금 고른 줄이 어두운 판에 묻히지 않게 */
@@ -294,7 +294,7 @@ body[data-page="app"] .tpill { top: calc(10px + env(safe-area-inset-top)); botto
 .foot.foot { padding-bottom: 28px; }
 /* 창(화면 설정·언어·찾기·기록)도 같은 유리 한 장 */
 html.rg dialog:has(> .rg-side:not([hidden])):not(#x) { background: none; border: 0; border-radius: 34px; box-shadow: 0 30px 70px -18px rgb(6 12 24 / .5); isolation: isolate; overflow-x: hidden; }
-html.rg dialog:has(> .rg-side):not(#x)::backdrop { background: rgb(8 18 36 / .4) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+html.rg dialog:has(> .rg-side):not(#x)::backdrop { background: rgb(8 18 36 / .56) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 html.rg dialog:has(> .rg-side):is(.look, .b-dlg):not(#x) { padding: 26px; } @media (max-width: 700px) { html.rg dialog:has(> .rg-side):is(.look, .b-dlg):not(#x) { padding: 22px 20px; } } html.rg dialog.search:has(> .rg-side):not(#x) { padding: 8px; }
 /* 창 아래 단추 줄: 흰 네모 대신 유리 안에서 흐려진다 */
 html.rg #b-scan .b-act:not(#x) { bottom: -22px; padding: 14px 0 22px; margin-bottom: -22px; background: none; } html.rg #b-scan .b-act:not(#x)::before { content: ''; position: absolute; z-index: -1; inset: -16px -4px 0; background: linear-gradient(transparent, var(--dlgf, rgb(233 240 248 / .94)) 42%); border-radius: 0 0 20px 20px; } :root[data-theme="dark"] { --dlgf: rgb(18 32 62 / .95); }
@@ -304,3 +304,11 @@ html.rg #b-scan .b-act:not(#x) { bottom: -22px; padding: 14px 0 22px; margin-bot
 /* PC: 낮은 노트북 화면(720px)에서도 답 위 단추·식·답이 겹치지 않고 마지막 줄 키까지 한 화면에 든다 */
 @media (min-width: 1100px) { .lcd.lcd.lcd { height: max(186px, 23dvh); } .d-keys.d-keys .dk { width: min(100%, 88px, max(58px, calc((100dvh - 378px) / 5))); } }
 @media (min-width: 700px) and (max-width: 1099px) and (min-height: 521px) { .d-keys.d-keys .dk { width: min(100%, 92px, calc((100dvh - 372px) / 5)); } }
+/* 독립 검토(4차) 반영 — 판을 뿌옇게 하지 않고 밝은 화면의 글자와 경계를 또렷하게: 작은 글자는 굵기 500, 입력칸·칩은 네 변을 도는 가는 선 */
+:root:not([data-theme="dark"]) body { font-weight: 500; }
+html.rg:not([data-theme="dark"]) :is(.ask-row input, .f input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), .f select, .f textarea, .b-find input, .b-line input, .df input, .df select):not(:focus):not(:focus-visible):not(#x) { box-shadow: inset 0 0 0 1px rgb(10 25 50 / .26); }
+html.rg:not([data-theme="dark"]) :is(.ask-ex button:not(.more), .quick button, .t-pre button, .t-adj button, .t-act .t-b:not(.t-go), .b-gear, .b-mon .tb, .dq button:not([aria-pressed="true"])):not(:focus-visible):not(#x) { box-shadow: inset 0 0 0 1px rgb(10 25 50 / .22); }
+/* 밝은 하늘에서도 ㅇ 이 읽히게 구슬 둘레에 가는 그늘 */
+html.rg:not([data-theme="dark"]) .il .bead { box-shadow: inset 0 0 0 max(1px, .035em) rgb(10 22 42 / .5), inset -.03em -.05em .09em rgb(10 22 42 / .34); }
+@media (min-width: 1100px) { .d-grid.d-grid > #v-log#v-log { align-self: stretch; } :root:not([data-side="min"]) .top .side-x.side-x { top: 19px; } }
+@media (max-width: 1099px) { .ask-out.ask-out:not(.wait) { align-content: start; padding-top: 28px; } }

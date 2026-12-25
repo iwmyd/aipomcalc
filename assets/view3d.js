@@ -6,7 +6,8 @@
   const $ = (s, r = document) => r.querySelector(s), css = (v) => getComputedStyle(document.body).getPropertyValue(v).trim();
   // 색 변수는 color-mix 일 수 있어 브라우저가 계산한 rgb 로 바꿔 쓴다
   const probe = document.createElement('canvas'); probe.width = probe.height = 1; const pc = probe.getContext('2d', { willReadFrequently: true });
-  const hex = (v) => { const d = document.createElement('i'); d.style.color = v.startsWith('--') ? `var(${v})` : v; document.body.appendChild(d); pc.clearRect(0, 0, 1, 1); pc.fillStyle = getComputedStyle(d).color; pc.fillRect(0, 0, 1, 1); d.remove(); return '#' + [...pc.getImageData(0, 0, 1, 1).data].slice(0, 3).map((n) => n.toString(16).padStart(2, '0')).join(''); };
+  const HX = new Map(), hex = (v) => { const R = document.documentElement, k = [v, isDark(), R.dataset.scene, document.body.dataset.tone].join('|'); if (!HX.has(k)) HX.set(k, hex0(v)); return HX.get(k); };
+  const hex0 = (v) => { const d = document.createElement('i'); d.style.color = v.startsWith('--') ? `var(${v})` : v; document.body.appendChild(d); pc.clearRect(0, 0, 1, 1); pc.fillStyle = getComputedStyle(d).color; pc.fillRect(0, 0, 1, 1); d.remove(); return '#' + [...pc.getImageData(0, 0, 1, 1).data].slice(0, 3).map((n) => n.toString(16).padStart(2, '0')).join(''); };
   const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; };
   // 그래픽 카드 없이 흉내만 내는 기기는 한 장면에 0.1초 넘게 걸린다 → 엔진을 받기 전에 걸러 평면으로 보여 준다(failIfMajorPerformanceCaveat 는 SwiftShader 를 못 거른다)
   const soft = () => { try { const g = document.createElement('canvas').getContext('webgl2'); if (!g) return true; const i = g.getExtension('WEBGL_debug_renderer_info'), n = String(g.getParameter(i ? i.UNMASKED_RENDERER_WEBGL : g.RENDERER)); const l = g.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); return /swiftshader|llvmpipe|softpipe|basic render|software/i.test(n); } catch (e) { return true; } };
